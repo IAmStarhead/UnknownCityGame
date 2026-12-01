@@ -2,7 +2,7 @@
 
 from math import radians, sin, cos
 
-from ursina import Entity, Vec3, application, camera, color, held_keys, mouse, raycast, time
+from ursina import Entity, Vec3, camera, color, held_keys, mouse, raycast, time
 
 
 class PlayerController(Entity):
@@ -25,16 +25,14 @@ class PlayerController(Entity):
         self.camera_smoothness = 8.0
         self._camera_ready = False
 
-        if application.base and application.base.win:
-            mouse.locked = True
-            mouse.visible = False
         camera.fov = 80
         self._position_camera(snap=True)
 
     def update(self):
         dt = min(time.dt, 0.05)
-        self.yaw += mouse.velocity[0] * self.mouse_sensitivity
-        self.camera_pitch = max(5, min(60, self.camera_pitch - mouse.velocity[1] * self.mouse_sensitivity))
+        if mouse.locked:
+            self.yaw += mouse.velocity[0] * self.mouse_sensitivity
+            self.camera_pitch = max(5, min(60, self.camera_pitch - mouse.velocity[1] * self.mouse_sensitivity))
 
         forward = Vec3(sin(radians(self.yaw)), 0, cos(radians(self.yaw)))
         right = Vec3(forward.z, 0, -forward.x)

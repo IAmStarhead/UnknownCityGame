@@ -1,7 +1,6 @@
 """Procedural low-poly test city made entirely from Ursina primitives."""
 
-from ursina import Entity, Sky, Vec3, color, scene
-from ursina.lights import AmbientLight, DirectionalLight
+from ursina import Entity, color
 
 
 _BUILDING_PLOTS = [
@@ -36,7 +35,7 @@ def create_test_city():
             scale=(108, 0.025, 5.5), position=(0, 0.014, z),
         ))
 
-    # A handful of pale sidewalk strips add scale without adding heavy geometry.
+    # Pale sidewalk strips help distinguish lots from the asphalt.
     sidewalk_color = color.rgb(142, 145, 147)
     for x in (-31.8, -24.2, -17.8, -10.2, 10.2, 17.8, 24.2, 31.8):
         city.append(Entity(
@@ -65,19 +64,4 @@ def create_test_city():
             position=(x, height / 2, z), collider="box",
         ))
 
-    sky = Sky()
-    sky.color = color.rgb(100, 135, 160)
-    # Draw the sky first without touching the depth buffer so it cannot hide the city.
-    sky.setBin("background", 0)
-    sky.setDepthTest(False)
-    sky.setDepthWrite(False)
-
-    ambient = AmbientLight(name="ambient_light", color=color.rgb(115, 115, 115))
-    sun = DirectionalLight(name="sun", shadows=False)
-    sun.look_at(Vec3(-1, -2, -1))
-    sun.color = color.rgb(255, 248, 232)
-    scene.fog_color = color.rgb(165, 181, 194)
-    scene.fog_density = (75, 150)
-
-    city.extend((sky, ambient, sun))
     return city

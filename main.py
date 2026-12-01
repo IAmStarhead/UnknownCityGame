@@ -5,6 +5,20 @@ import os
 import sys
 
 
+def input(key):
+    """Capture the mouse on click and quit cleanly with Escape."""
+    from ursina import application, mouse
+
+    if key == "left mouse down":
+        mouse.locked = True
+        mouse.visible = False
+    elif key == "escape":
+        mouse.locked = False
+        mouse.visible = True
+        if application.base:
+            application.base.userExit()
+
+
 def _parse_args():
     parser = argparse.ArgumentParser(description="UnknownCityGame prototype")
     parser.add_argument(
@@ -22,7 +36,7 @@ def _parse_args():
 def main():
     args = _parse_args()
 
-    from ursina import Text, Ursina, color, window, invoke
+    from ursina import Text, Ursina, application, color, mouse, window, invoke
     from panda3d.core import Filename, PNMImage
 
     from src.player.controller import PlayerController
@@ -30,12 +44,12 @@ def main():
 
     app = Ursina(title="UnknownCityGame — Graybox Prototype", size=(1280, 720), borderless=False)
     window.fps_counter.enabled = True
-    window.color = color.rgb(165, 181, 194)
+    window.color = color.rgb(135, 206, 235)
 
     create_test_city()
     PlayerController(position=(0, 0, 0))
     Text(
-        text="WASD move   Shift sprint   Space jump   Mouse look",
+        text="Click to capture mouse   WASD move   Shift sprint   Space jump   Esc quit",
         origin=(-0.5, 0), position=(-0.48, 0.46), scale=0.8,
         background=True, color=color.white,
     )
