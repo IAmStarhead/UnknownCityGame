@@ -20,6 +20,7 @@ class CharacterVisual(Entity):
         )
         self.actor = None
         self.animation_root = None
+        self.load_error = None
         self.animations = set()
         self.current_state = None
         self._parts = {}
@@ -36,6 +37,7 @@ class CharacterVisual(Entity):
             self._load_human_model()
         except Exception as error:
             self.actor = None
+            self.load_error = f"{type(error).__name__}: {error}"
             self._make_fallback_person()
             print(
                 f"Could not load human model {_BODY_PATH}: {type(error).__name__}: {error}. "
@@ -49,7 +51,8 @@ class CharacterVisual(Entity):
     def _load_human_model(self):
         from direct.actor.Actor import Actor
 
-        self.actor = Actor(str(_BODY_PATH))
+        # Panda's filename handling is more reliable with forward slashes on Windows.
+        self.actor = Actor(_BODY_PATH.as_posix())
         self.actor.reparentTo(self)
         print(f"Loaded human character model: {_BODY_PATH.name}")
 

@@ -41,27 +41,30 @@ def _spawn_building(city, path, name, x, z, max_width, max_height, max_depth, fa
                 max_depth / max(source_size.z, 0.001),
             )
             building = Entity(
-                name=name, model=str(path.relative_to(_ROOT)), position=(x, -low.y * factor, z),
+                name=name, model=path.relative_to(_ROOT).as_posix(), position=(x, -low.y * factor, z),
                 scale=factor, collider="box",
             )
+            building.uses_asset_model = bool(building.model)
             city.append(building)
             return
         except Exception as error:
             print(f"Could not load city model {path.name}: {error}; using a block.")
 
     height = max_height * 0.72
-    city.append(Entity(
+    building = Entity(
         name=name, model="cube", color=fallback_color,
         scale=(max_width, height, max_depth),
         position=(x, height / 2, z), collider="box",
-    ))
+    )
+    building.uses_asset_model = False
+    city.append(building)
 
 
 def _spawn_road_tile(city, path, position, scale, rotation_y=0, name="city_road"):
     if path.is_file():
         try:
             city.append(Entity(
-                name=name, model=str(path.relative_to(_ROOT)), position=position,
+                name=name, model=path.relative_to(_ROOT).as_posix(), position=position,
                 scale=scale, rotation_y=rotation_y,
             ))
             return True
