@@ -1,7 +1,7 @@
 """Procedural low-poly test city made entirely from Ursina primitives."""
 
 from ursina import Entity, Sky, Vec3, color, scene
-from ursina.lights import DirectionalLight
+from ursina.lights import AmbientLight, DirectionalLight
 
 
 _BUILDING_PLOTS = [
@@ -66,11 +66,18 @@ def create_test_city():
         ))
 
     sky = Sky()
+    sky.color = color.rgb(100, 135, 160)
+    # Draw the sky first without touching the depth buffer so it cannot hide the city.
+    sky.setBin("background", 0)
+    sky.setDepthTest(False)
+    sky.setDepthWrite(False)
+
+    ambient = AmbientLight(name="ambient_light", color=color.rgb(115, 115, 115))
     sun = DirectionalLight(name="sun", shadows=False)
     sun.look_at(Vec3(-1, -2, -1))
     sun.color = color.rgb(255, 248, 232)
     scene.fog_color = color.rgb(165, 181, 194)
     scene.fog_density = (75, 150)
 
-    city.extend((sky, sun))
+    city.extend((sky, ambient, sun))
     return city
