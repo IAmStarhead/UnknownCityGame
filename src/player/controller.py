@@ -18,10 +18,9 @@ class PlayerController(Entity):
         self.gravity = 20.0
         self.vertical_speed = 0.0
         self.yaw = 0.0
-        self.camera_pitch = 12.0
-        self.mouse_sensitivity = 150.0
-        self.camera_distance = 6.5
-        self.camera_height = 3.1
+        self.camera_pitch = 24.0
+        self.mouse_sensitivity = 120.0
+        self.camera_distance = 7.0
         self.camera_target_height = 1.15
         self.camera_smoothness = 8.0
         self._camera_ready = False
@@ -35,7 +34,7 @@ class PlayerController(Entity):
     def update(self):
         dt = min(time.dt, 0.05)
         self.yaw += mouse.velocity[0] * self.mouse_sensitivity
-        self.camera_pitch = max(-5, min(35, self.camera_pitch - mouse.velocity[1] * self.mouse_sensitivity))
+        self.camera_pitch = max(5, min(60, self.camera_pitch - mouse.velocity[1] * self.mouse_sensitivity))
 
         forward = Vec3(sin(radians(self.yaw)), 0, cos(radians(self.yaw)))
         right = Vec3(forward.z, 0, -forward.x)
@@ -84,10 +83,12 @@ class PlayerController(Entity):
     def _position_camera(self, snap=False):
         target = self.world_position + Vec3(0, self.camera_target_height, 0)
         yaw = radians(self.yaw)
+        pitch = radians(self.camera_pitch)
+        horizontal_distance = cos(pitch) * self.camera_distance
         desired = target + Vec3(
-            -sin(yaw) * self.camera_distance,
-            self.camera_height + self.camera_pitch * 0.045,
-            -cos(yaw) * self.camera_distance,
+            -sin(yaw) * horizontal_distance,
+            sin(pitch) * self.camera_distance,
+            -cos(yaw) * horizontal_distance,
         )
         offset = desired - target
         hit = raycast(target, offset.normalized(), distance=offset.length(), ignore=[self])
