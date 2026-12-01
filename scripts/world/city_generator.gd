@@ -8,6 +8,8 @@ const IMPORTED_CITY_PATHS := [
 ]
 const IMPORTED_CITY_SCALE := 0.01
 const IMPORTED_CITY_OFFSET := Vector3(-1318.13, 0.154, 796.47)
+# Spawn on the imported map's paved surface, beyond its low shoreline/water area.
+const IMPORTED_CITY_SPAWN := Vector3(0.0, 8.3, -250.0)
 const ROAD_X := [-35.0, -21.0, -7.0, 7.0, 21.0, 35.0]
 const PLOTS := [
 	Vector2(-28, -28),
@@ -67,6 +69,9 @@ const TOWER_MODELS := [
 
 func _ready() -> void:
 	if _load_imported_city():
+		var player := get_node_or_null("../Player") as Node3D
+		if player != null:
+			player.global_position = IMPORTED_CITY_SPAWN
 		return
 	_build_ground()
 	_build_roads()
@@ -97,8 +102,13 @@ func _load_imported_city() -> bool:
 			continue
 
 		var collision_count := 0
+		var water_surface_count := 0
 		for mesh_instance in mesh_nodes:
 			if mesh_instance.mesh == null:
+				continue
+			if _is_water_surface(mesh_instance):
+				mesh_instance.visible = false
+				water_surface_count += 1
 				continue
 			var shape := mesh_instance.mesh.create_trimesh_shape()
 			if shape == null:
@@ -120,9 +130,24 @@ func _load_imported_city() -> bool:
 			"; mesh nodes: ",
 			mesh_nodes.size(),
 			"; static trimesh colliders: ",
-			collision_count
+			collision_count,
+			"; water surfaces hidden: ",
+			water_surface_count
 		)
 		return true
+	return false
+
+
+func _is_water_surface(mesh_instance: MeshInstance3D) -> bool:
+	if mesh_instance.mesh == null:
+		return false
+	for surface_index in range(mesh_instance.mesh.get_surface_count()):
+		var material := mesh_instance.get_active_material(surface_index)
+		if material == null:
+			continue
+		var material_label := material.resource_name.to_lower()
+		if material_label.contains("water") or material_label.contains("pool"):
+			return true
 	return false
 
 

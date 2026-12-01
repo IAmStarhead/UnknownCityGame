@@ -321,6 +321,7 @@ func _find_skeleton(root: Node) -> Skeleton3D:
 func _attach_grapple_bracer(skeleton: Skeleton3D) -> void:
 	var bone_index := -1
 	for bone_candidate in [
+		"mixamorig_LeftForeArm_09",
 		"mixamorig:LeftForeArm_09",
 		"mixamorig:LeftForeArm",
 		"CC_Base_L_Forearm_053",

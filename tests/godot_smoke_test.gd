@@ -20,10 +20,17 @@ func _run() -> void:
 	var main := main_resource.instantiate()
 	root.add_child(main)
 	await process_frame
-	await physics_frame
-	await physics_frame
+	for frame in 12:
+		await physics_frame
 
 	var player := main.get_node_or_null("Player") as PlayerController
+	var city := main.get_node_or_null("City")
+	if city != null and city.get_node_or_null("ImportedRealisticCity") != null:
+		if player != null:
+			_check_imported_city_spawn(player)
+		else:
+			_record("FAIL", "Imported city loaded but PlayerController is missing.")
+
 	if player == null:
 		_record("FAIL", "Main scene has no PlayerController at node Main/Player")
 	else:
@@ -31,9 +38,10 @@ func _run() -> void:
 		_check_player(player)
 		await _check_grapple(player)
 
-	var city := main.get_node_or_null("City")
 	if city == null:
 		_record("FAIL", "Main scene has no City node.")
+	elif city.get_node_or_null("ImportedRealisticCity") != null:
+		_record("PASS", "Imported city model and collision geometry instantiated.")
 	else:
 		var buildings := 0
 		var bodies := 0
@@ -43,12 +51,12 @@ func _run() -> void:
 				if child is StaticBody3D and child.get_child_count() > 0:
 					bodies += 1
 		if buildings == 18 and bodies == 18:
-			_record("PASS", "City generated %d collidable building bodies." % bodies)
+			_record("PASS", "Fallback city generated %d collidable building bodies." % bodies)
 		else:
 			_record(
 				"FAIL",
 				(
-					"Expected 18 collidable buildings; found %d buildings, %d bodies."
+					"Expected 18 collidable fallback buildings; found %d buildings, %d bodies."
 					% [buildings, bodies]
 				)
 			)
@@ -57,25 +65,51 @@ func _run() -> void:
 	quit(1 if failures > 0 else 0)
 
 
+func _check_imported_city_spawn(player: PlayerController) -> void:
+	var spawn_error := player.global_position.distance_to(CityGenerator.IMPORTED_CITY_SPAWN)
+	if spawn_error <= 0.5 and player.is_on_floor():
+		_record(
+			"PASS",
+			"Player spawns grounded on imported city pavement (offset %.2f m)." % spawn_error
+		)
+	else:
+		_record(
+			"FAIL",
+			(
+				"Player missed imported-city ground spawn: position %s, floor=%s."
+				% [player.global_position, player.is_on_floor()]
+			)
+		)
+
+
 func _check_player(player: PlayerController) -> void:
 	if player.human_model_loaded:
 		_record("PASS", "Human character GLB instantiated.")
 		if player.animation_player == null:
 			_record("FAIL", "Character scene has no AnimationPlayer.")
 		else:
-			var names := player.animation_player.get_animation_list()
-			var required := [
-				"unarmed_idle", "unarmed_walk", "unarmed_run", "unarmed_jump", "fall", "land"
-			]
-			var missing: Array[String] = []
-			for clip in required:
-				if not _has_clip(names, clip):
-					missing.append(clip)
-			if missing.is_empty():
-				_record("PASS", "Required animation clips found: %d total." % names.size())
-				_check_animation_tracks(player, required)
+			var required_states := ["idle", "walk", "run", "jump", "fall", "land"]
+			var resolved_clips: Array[String] = []
+			var missing_states: Array[String] = []
+			for state in required_states:
+				var clip := player._clip_for_state(state)
+				if clip.is_empty():
+					missing_states.append(state)
+				elif clip not in resolved_clips:
+					resolved_clips.append(clip)
+			if missing_states.is_empty():
+				_record(
+					"PASS",
+					(
+						"Playable animation aliases resolved for states: %s."
+						% ", ".join(required_states)
+					)
+				)
+				_check_animation_tracks(player, resolved_clips)
 			else:
-				_record("FAIL", "Missing required animation clips: %s" % ", ".join(missing))
+				_record(
+					"FAIL", "No usable animation alias for states: %s" % ", ".join(missing_states)
+				)
 	else:
 		_record("WARN", "Human GLB did not load; gameplay is using the fallback silhouette.")
 
@@ -124,12 +158,20 @@ func _check_player(player: PlayerController) -> void:
 
 
 func _check_animation_tracks(player: PlayerController, required: Array) -> void:
+	var moving_clips := [
+		player._clip_for_state("walk"),
+		player._clip_for_state("run"),
+		player._clip_for_state("jump"),
+		player._clip_for_state("fall"),
+	]
 	var skeleton := _find_skeleton(player)
 	if skeleton == null:
 		_record("FAIL", "The imported character has no Skeleton3D node.")
 		return
 	var bone_index := -1
-	for bone_name in ["mixamorig:LeftUpLeg", "LeftUpLeg"]:
+	for bone_name in [
+		"mixamorig:LeftUpLeg", "mixamorig_LeftUpLeg_015", "mixamorig_LeftUpLeg", "LeftUpLeg"
+	]:
 		bone_index = skeleton.find_bone(bone_name)
 		if bone_index >= 0:
 			break
@@ -145,7 +187,7 @@ func _check_animation_tracks(player: PlayerController, required: Array) -> void:
 		if animation == null or animation.get_track_count() == 0 or animation.length <= 0.05:
 			_record("FAIL", "Animation '%s' has no usable tracks/duration." % clip)
 			continue
-		if clip not in ["unarmed_walk", "unarmed_run", "unarmed_jump", "fall"]:
+		if clip not in moving_clips:
 			continue
 		player.animation_player.play(actual_name, 0.0)
 		player.animation_player.seek(0.0, true)

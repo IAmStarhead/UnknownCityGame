@@ -25,7 +25,7 @@ After the editor has imported the project, with Godot's executable available on 
 godot --headless --path . --script res://tests/godot_smoke_test.gd
 ```
 
-The test writes `runtime_check_report_godot.txt`. It checks scene loading, human model/clip discovery, collision bodies, camera roll, jump input, and grapple raycast. Headless checks do not assess visual quality; inspect the scene in the editor as well.
+The test writes `runtime_check_report_godot.txt`. It checks scene loading, animation aliases for the active human model, grounded spawn on the imported map (or fallback-city geometry), camera roll, jump input, and grapple raycast. Headless checks do not assess visual quality or target-hardware performance; inspect the scene in the editor as well. The sandbox WebAssembly/Chromium experiment and its limitations are documented in `reports/godot_environment_integration_2026-12-01.md`.
 
 ## Legacy Ursina prototype
 
