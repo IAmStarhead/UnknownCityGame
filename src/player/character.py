@@ -24,39 +24,62 @@ class CharacterVisual(Entity):
         self.current_state = None
         self._parts = {}
 
-        if _BODY_PATH.is_file() and _ANIMATION_PATH.is_file():
-            try:
-                self._load_animated_human()
-            except Exception as error:
-                print(f"Could not load CC0 human model ({error}); using primitive fallback.")
-                self._make_fallback_person()
-        else:
+        if not _BODY_PATH.is_file():
             self._make_fallback_person()
             print(
-                "CC0 human assets are not installed. Run "
-                "python tools/install_free_assets.py for the human model and animations."
+                f"Human model is missing: {_BODY_PATH}. Run "
+                "python tools/install_free_assets.py from the project folder."
+            )
+            return
+
+        try:
+            self._load_human_model()
+        except Exception as error:
+            self.actor = None
+            self._make_fallback_person()
+            print(
+                f"Could not load human model {_BODY_PATH}: {type(error).__name__}: {error}. "
+                "Check that panda3d-gltf is installed (python -m pip install -r requirements.txt)."
             )
 
     @property
     def has_human_model(self):
         return self.actor is not None
 
-    def _load_animated_human(self):
+    def _load_human_model(self):
         from direct.actor.Actor import Actor
-        from ursina import application
 
         self.actor = Actor(str(_BODY_PATH))
         self.actor.reparentTo(self)
-        # The CC0 source has a separate animation-only GLB. The asset installer
-        # adds the joint declaration Panda3D's Actor loader requires.
-        self.animation_root = application.base.loader.loadModel(str(_ANIMATION_PATH))
-        for anim_path in self.animation_root.findAllMatches("**/+AnimBundleNode"):
-            clip_name = anim_path.node().getBundle().getName()
-            self.actor.loadAnims({clip_name: anim_path})
-            self.animations.add(clip_name)
+        print(f"Loaded human character model: {_BODY_PATH.name}")
 
-        self.actor.bindAllAnims()
-        self._play_clip("unarmed_idle", loop=True)
+        # Keep the actual human mesh even if the optional animation bundle is
+        # missing or incompatible; animation problems must not hide the model.
+        if not _ANIMATION_PATH.is_file():
+            print(f"Animation bundle is missing: {_ANIMATION_PATH}; using the model without animations.")
+            return
+
+        try:
+            from ursina import application
+
+            self.animation_root = application.base.loader.loadModel(str(_ANIMATION_PATH))
+            for anim_path in self.animation_root.findAllMatches("**/+AnimBundleNode"):
+                clip_name = anim_path.node().getBundle().getName()
+                self.actor.loadAnims({clip_name: anim_path})
+                self.animations.add(clip_name)
+
+            if self.animations:
+                self.actor.bindAllAnims()
+                self._play_clip("unarmed_idle", loop=True)
+                print(f"Loaded {len(self.animations)} character animation clips.")
+            else:
+                print("No compatible animation clips found; using the human model without animations.")
+        except Exception as error:
+            self.animations.clear()
+            print(
+                f"Could not load character animations: {type(error).__name__}: {error}. "
+                "The human model remains active without animations."
+            )
 
     def _make_fallback_person(self):
         """Build a recognizable person silhouette while downloaded assets are absent."""

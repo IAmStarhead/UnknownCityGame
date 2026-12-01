@@ -30,10 +30,10 @@ class PlayerController(Entity):
 
         self.yaw = 0.0
         self.camera_pitch = 12.0
-        self.mouse_sensitivity = 120.0
+        self.mouse_sensitivity = 90.0
         self.camera_distance = 8.0
         self.camera_target_height = 1.2
-        self.camera_look_ahead = 2.5
+        self.camera_min_distance = 2.5
         self.camera_smoothness = 8.0
         self._camera_ready = False
 
@@ -250,8 +250,7 @@ class PlayerController(Entity):
             self.character.play(state)
 
     def _update_camera(self, dt):
-        aim = Vec3(sin(radians(self.yaw)), 0, cos(radians(self.yaw))) * self.camera_look_ahead
-        target = self.world_position + Vec3(0, self.camera_target_height, 0) + aim
+        target = self.world_position + Vec3(0, self.camera_target_height, 0)
         yaw = radians(self.yaw)
         pitch = radians(self.camera_pitch)
         horizontal_distance = cos(pitch) * self.camera_distance
@@ -265,7 +264,8 @@ class PlayerController(Entity):
         if offset.length() > 0:
             hit = raycast(target, offset.normalized(), distance=offset.length(), ignore=[self])
             if hit.hit:
-                desired = hit.world_point + offset.normalized() * 0.3
+                safe_distance = max(self.camera_min_distance, hit.distance - 0.45)
+                desired = target + offset.normalized() * safe_distance
 
         if not self._camera_ready:
             camera.position = desired
@@ -273,7 +273,9 @@ class PlayerController(Entity):
         else:
             blend = min(1, self.camera_smoothness * dt)
             camera.position += (desired - camera.position) * blend
-        camera.look_at(target)
+        # Set orbit orientation directly instead of look_at: look_at introduces
+        # unwanted roll when the camera target moves around the player.
+        camera.rotation = Vec3(self.camera_pitch, self.yaw, 0)
 
         speed = self.velocity.length()
         target_fov = 80 + min(15, max(0, speed - 10) * 0.8)
