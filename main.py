@@ -34,7 +34,7 @@ def _parse_args():
 def main():
     args = _parse_args()
 
-    from ursina import Text, Ursina, application, color, mouse, window, invoke
+    from ursina import Text, Ursina, color, window, invoke
     from panda3d.core import Filename, PNMImage
 
     from src.player.controller import PlayerController
@@ -47,7 +47,7 @@ def main():
     create_test_city()
     PlayerController(position=(0, 0, 0))
     Text(
-        text="Click to capture mouse   WASD move   Shift sprint   Space jump   Esc quit",
+        text="Click to capture   WASD move   Shift sprint   Space jump   E / right click grapple   Esc quit",
         origin=(-0.5, 0), position=(-0.48, 0.46), scale=0.8,
         background=True, color=color.white,
     )
