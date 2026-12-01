@@ -26,6 +26,16 @@ This is an MIT-licensed Godot 4 add-on. Its controller raycasts to a target and 
 
 The grappling behavior in this project now preserves tangential swing velocity, continuously shortens the cable, releases near the anchor, and draws the cable from the Batman launcher muzzle when present. The new wall-follow correction keeps a controlled body-to-wall clearance instead of constantly shoving the capsule into the wall.
 
+### Game-feel reference: Just Cause Grappling Hook Remake
+
+Project page: https://oliver-andersen.se/just-cause-grappling-hook-remake/
+
+This is a small Unreal Engine 4 Blueprint remake specifically focused on Just Cause traversal. It supports ground, wall, and ceiling targets. Its author documents two relevant pitfalls: grappling flight can be blocked by world collision or clip through obstacles if collision is disabled, and a wall-attached character/camera needs its orientation and camera offset derived from the hit surface normal. It also separates arrival behavior by surface: stand/release on reachable ground, stay attached to walls or ceilings, and blend into a standing position when the wall target is near the floor.
+
+The project page describes a prototype and videos, not a downloadable reusable code/asset package, so it is used as a design reference rather than copied. The current implementation adopts a conservative version of the guidance: keep collision enabled, retarget a blocked line to the first blocking surface, use a shorter arrival distance for walls than ground, and remove velocity into a wall on arrival while preserving along-wall motion. Full wall/ceiling cling transitions remain future work.
+
+The current grapple now begins with the measured span from the player cable pivot to the hit point (no artificial 2/3-length snap), automatically reels that span in, applies only pulling tension when stretched, and leaves velocity tangent to the cable intact. Manual release preserves momentum and adds only a modest optional boost.
+
 ### Optional character model: Quaternius Universal Base Characters
 
 Official pack page: https://quaternius.com/packs/universalbasecharacters.html
