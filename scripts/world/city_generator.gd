@@ -8,6 +8,8 @@ const IMPORTED_CITY_PATHS := [
 ]
 const IMPORTED_CITY_SCALE := 0.01
 const IMPORTED_CITY_OFFSET := Vector3(-1318.13, 0.154, 796.47)
+# Spawn on the imported map's paved surface, beyond its low shoreline/water area.
+const IMPORTED_CITY_SPAWN := Vector3(0.0, 8.3, -250.0)
 const ROAD_X := [-35.0, -21.0, -7.0, 7.0, 21.0, 35.0]
 const PLOTS := [
 	Vector2(-28, -28),
@@ -67,6 +69,9 @@ const TOWER_MODELS := [
 
 func _ready() -> void:
 	if _load_imported_city():
+		var player := get_node_or_null("../Player") as Node3D
+		if player != null:
+			player.global_position = IMPORTED_CITY_SPAWN
 		return
 	_build_ground()
 	_build_roads()

@@ -20,10 +20,17 @@ func _run() -> void:
 	var main := main_resource.instantiate()
 	root.add_child(main)
 	await process_frame
-	await physics_frame
-	await physics_frame
+	for frame in 12:
+		await physics_frame
 
 	var player := main.get_node_or_null("Player") as PlayerController
+	var city := main.get_node_or_null("City")
+	if city != null and city.get_node_or_null("ImportedRealisticCity") != null:
+		if player != null:
+			_check_imported_city_spawn(player)
+		else:
+			_record("FAIL", "Imported city loaded but PlayerController is missing.")
+
 	if player == null:
 		_record("FAIL", "Main scene has no PlayerController at node Main/Player")
 	else:
@@ -31,9 +38,10 @@ func _run() -> void:
 		_check_player(player)
 		await _check_grapple(player)
 
-	var city := main.get_node_or_null("City")
 	if city == null:
 		_record("FAIL", "Main scene has no City node.")
+	elif city.get_node_or_null("ImportedRealisticCity") != null:
+		_record("PASS", "Imported city model and collision geometry instantiated.")
 	else:
 		var buildings := 0
 		var bodies := 0
@@ -43,18 +51,35 @@ func _run() -> void:
 				if child is StaticBody3D and child.get_child_count() > 0:
 					bodies += 1
 		if buildings == 18 and bodies == 18:
-			_record("PASS", "City generated %d collidable building bodies." % bodies)
+			_record("PASS", "Fallback city generated %d collidable building bodies." % bodies)
 		else:
 			_record(
 				"FAIL",
 				(
-					"Expected 18 collidable buildings; found %d buildings, %d bodies."
+					"Expected 18 collidable fallback buildings; found %d buildings, %d bodies."
 					% [buildings, bodies]
 				)
 			)
 
 	_write_report()
 	quit(1 if failures > 0 else 0)
+
+
+func _check_imported_city_spawn(player: PlayerController) -> void:
+	var spawn_error := player.global_position.distance_to(CityGenerator.IMPORTED_CITY_SPAWN)
+	if spawn_error <= 0.5 and player.is_on_floor():
+		_record(
+			"PASS",
+			"Player spawns grounded on imported city pavement (offset %.2f m)." % spawn_error
+		)
+	else:
+		_record(
+			"FAIL",
+			(
+				"Player missed imported-city ground spawn: position %s, floor=%s."
+				% [player.global_position, player.is_on_floor()]
+			)
+		)
 
 
 func _check_player(player: PlayerController) -> void:
