@@ -1,7 +1,10 @@
 class_name PlayerController
 extends CharacterBody3D
 
-const CHARACTER_SCENE_PATH := "res://assets_heavy/characters/player_godot.glb"
+const CHARACTER_SCENE_PATHS := [
+	"res://assets_heavy/characters/player_godot.glb",
+	"res://assets_heavy/characters/player_base.glb",
+]
 const STATE_CLIPS := {
 	"idle": "unarmed_idle",
 	"walk": "unarmed_walk",
@@ -28,9 +31,10 @@ const STATE_CLIPS := {
 var animation_player: AnimationPlayer
 var current_animation_state := ""
 var yaw := 0.0
-var pitch := deg_to_rad(12.0)
+var pitch := deg_to_rad(-12.0)
 var landing_timer := 0.0
 var human_model_loaded := false
+var character_asset_status := "not_loaded"
 
 @onready var visual_root: Node3D = $VisualRoot
 @onready var camera_pivot: Node3D = $CameraPivot
@@ -79,7 +83,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= event.relative.x * mouse_sensitivity
 		pitch = clamp(
-			pitch - event.relative.y * mouse_sensitivity, deg_to_rad(5.0), deg_to_rad(60.0)
+			pitch - event.relative.y * mouse_sensitivity, deg_to_rad(-60.0), deg_to_rad(5.0)
 		)
 		_update_camera_rotation()
 
@@ -145,45 +149,59 @@ func _apply_horizontal_input(delta: float) -> void:
 
 
 func _load_character() -> void:
-	if not ResourceLoader.exists(CHARACTER_SCENE_PATH):
-		push_warning(
-			(
-				"Godot character asset missing: %s. Run python tools/install_free_assets.py."
-				% CHARACTER_SCENE_PATH
+	for character_path in CHARACTER_SCENE_PATHS:
+		if not ResourceLoader.exists(character_path):
+			continue
+		var packed := load(character_path) as PackedScene
+		if packed == null:
+			push_warning("Godot could not import character GLB: %s" % character_path)
+			continue
+
+		var imported_character := packed.instantiate()
+		visual_root.add_child(imported_character)
+		animation_player = _find_animation_player(imported_character)
+		human_model_loaded = true
+
+		if animation_player != null and not animation_player.get_animation_list().is_empty():
+			character_asset_status = "animated"
+			_configure_animations()
+			print(
+				"Godot human character loaded; animations: ", animation_player.get_animation_list()
 			)
+			return
+
+		character_asset_status = "mesh_only"
+		animation_player = null
+		var warning := "Human mesh loaded from %s without its animation library." % character_path
+		warning += " Run python tools/install_free_assets.py to build the combined Godot GLB."
+		push_warning(warning)
+		return
+
+	character_asset_status = "fallback"
+	push_warning(
+		(
+			"No Godot-importable player GLB found. Run python tools/install_free_assets.py, "
+			+ "then let Godot reimport the assets."
 		)
-		_make_fallback_character()
-		return
+	)
+	_make_fallback_character()
 
-	var packed := load(CHARACTER_SCENE_PATH) as PackedScene
-	if packed == null:
-		push_error("Godot could not import the combined character GLB: %s" % CHARACTER_SCENE_PATH)
-		_make_fallback_character()
-		return
 
-	var imported_character := packed.instantiate()
-	visual_root.add_child(imported_character)
-	animation_player = _find_animation_player(imported_character)
-	human_model_loaded = true
-	if animation_player == null:
-		push_warning("Human GLB loaded but has no AnimationPlayer; inspect GLTF import settings.")
-		return
-
+func _configure_animations() -> void:
 	for animation_name in animation_player.get_animation_list():
 		var animation := animation_player.get_animation(animation_name)
-		if animation != null:
-			animation.loop_mode = Animation.LOOP_NONE
-			var simple_name := str(animation_name)
-			var slash_index := simple_name.rfind("/")
-			if slash_index >= 0:
-				simple_name = simple_name.substr(slash_index + 1)
-			if (
-				simple_name
-				in ["idle", "unarmed_idle", "walk", "unarmed_walk", "run", "unarmed_run", "fall"]
-			):
-				animation.loop_mode = Animation.LOOP_LINEAR
-
-	print("Godot character loaded; animations: ", animation_player.get_animation_list())
+		if animation == null:
+			continue
+		animation.loop_mode = Animation.LOOP_NONE
+		var simple_name := str(animation_name)
+		var slash_index := simple_name.rfind("/")
+		if slash_index >= 0:
+			simple_name = simple_name.substr(slash_index + 1)
+		if (
+			simple_name
+			in ["idle", "unarmed_idle", "walk", "unarmed_walk", "run", "unarmed_run", "fall"]
+		):
+			animation.loop_mode = Animation.LOOP_LINEAR
 
 
 func _find_animation_player(root: Node) -> AnimationPlayer:
