@@ -97,6 +97,10 @@ def _matrix_snapshot(joints, actor) -> tuple[float, ...]:
 def _animation_checks(check: SelfCheck, character, application) -> None:
     if not character.has_human_model:
         check.warn("Human GLB is not active: only the temporary primitive fallback is available.")
+        if character.load_error:
+            check.warn(f"Human model loader error: {character.load_error}")
+        elif not BODY_PATH.is_file():
+            check.warn(f"Human model file is missing: {BODY_PATH}")
         check.warn("Install assets with: python tools/install_free_assets.py")
         return
 
@@ -196,10 +200,7 @@ def run_checks(check: SelfCheck) -> None:
 
         city = create_test_city()
         buildings = [entity for entity in city if entity.name.startswith("building_")]
-        asset_buildings = [
-            entity for entity in buildings
-            if str(getattr(entity.model, "getName", lambda: entity.model)()).lower().endswith((".glb", ".gltf"))
-        ]
+        asset_buildings = [entity for entity in buildings if getattr(entity, "uses_asset_model", False)]
         if len(buildings) == 18:
             check.pass_(f"Test city created {len(buildings)} buildings and {len(city)} world entities.")
         else:
