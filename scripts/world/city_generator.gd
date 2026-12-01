@@ -97,8 +97,13 @@ func _load_imported_city() -> bool:
 			continue
 
 		var collision_count := 0
+		var water_surface_count := 0
 		for mesh_instance in mesh_nodes:
 			if mesh_instance.mesh == null:
+				continue
+			if _is_water_surface(mesh_instance):
+				mesh_instance.visible = false
+				water_surface_count += 1
 				continue
 			var shape := mesh_instance.mesh.create_trimesh_shape()
 			if shape == null:
@@ -120,9 +125,24 @@ func _load_imported_city() -> bool:
 			"; mesh nodes: ",
 			mesh_nodes.size(),
 			"; static trimesh colliders: ",
-			collision_count
+			collision_count,
+			"; water surfaces hidden: ",
+			water_surface_count
 		)
 		return true
+	return false
+
+
+func _is_water_surface(mesh_instance: MeshInstance3D) -> bool:
+	if mesh_instance.mesh == null:
+		return false
+	for surface_index in range(mesh_instance.mesh.get_surface_count()):
+		var material := mesh_instance.get_active_material(surface_index)
+		if material == null:
+			continue
+		var material_label := material.resource_name.to_lower()
+		if material_label.contains("water") or material_label.contains("pool"):
+			return true
 	return false
 
 
