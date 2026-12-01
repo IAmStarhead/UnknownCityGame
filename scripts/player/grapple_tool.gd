@@ -4,14 +4,16 @@ extends Node3D
 # Spring-and-damper grapple math adapted from DestroHook by Lord Destro.
 # MIT license and attribution: res://third_party/destrohook/LICENSE
 @export var maximum_range := 78.0
-@export var minimum_rope_length := 2.0
+@export var minimum_rope_length := 0.9
 @export var rope_reel_speed := 9.0
-@export var spring_stiffness := 10.0
-@export var spring_damping := 1.0
-@export var maximum_tether_speed := 30.0
-@export var launch_speed := 4.5
-@export var launch_vertical_speed := 11.7
-@export var anchor_release_distance := 1.35
+@export var auto_reel_speed := 12.0
+@export var arrival_distance := 2.0
+@export var spring_stiffness := 16.0
+@export var spring_damping := 1.8
+@export var maximum_tether_speed := 26.0
+@export var launch_speed := 8.0
+@export var launch_vertical_speed := 7.5
+@export var anchor_release_distance := 1.1
 
 var player: CharacterBody3D
 var camera: Camera3D
@@ -80,10 +82,13 @@ func apply_tether_physics(delta: float) -> void:
 		return
 	var offset := anchor_point - player.global_position
 	var distance := offset.length()
-	if distance < anchor_release_distance:
-		release(false)
+	if distance <= arrival_distance:
+		release(true)
 		return
 	var pull_direction := offset / distance
+	# Winch continuously while attached. The old spring-only cable went slack
+	# when distance reached its initial rest length, leaving the player suspended.
+	rope_rest_length = maxf(minimum_rope_length, rope_rest_length - auto_reel_speed * delta)
 	var extension := distance - rope_rest_length
 	if extension <= 0.0:
 		return
@@ -110,7 +115,9 @@ func pull_direction(player_position: Vector3) -> Vector3:
 func release(launch: bool) -> void:
 	if launch and player != null and camera != null:
 		var direction := pull_direction(player.global_position)
-		var tangent := player.velocity.slide(direction).normalized()
+		var tangent := -camera.global_transform.basis.z
+		if direction.length_squared() > 0.001:
+			tangent = player.velocity.slide(direction).normalized()
 		if tangent.length_squared() < 0.001:
 			tangent = -camera.global_transform.basis.z
 		player.velocity += tangent * launch_speed

@@ -9,8 +9,8 @@ func _process(_delta: float) -> void:
 	if player == null:
 		return
 	var controls := (
-		"WASD move | Shift sprint | Space jump/release | RMB aim, LMB fire"
-		+ " | Wheel reel | E quick hook | C change hero | Esc release mouse"
+		"WASD move | Shift sprint | Space jump/release | Q wall crawl"
+		+ " | RMB aim, LMB fire | Wheel reel | E quick hook | C change hero | Esc release mouse"
 	)
 	var status := ""
 	if player is PlayerController:
