@@ -28,13 +28,15 @@ const CHARACTER_OPTIONS := [
 	},
 ]
 const STATE_CLIP_ALIASES := {
-	"idle": ["unarmed_idle", "idle", "stand"],
-	"walk": ["unarmed_walk", "walk", "Walking"],
-	"run": ["unarmed_run", "run", "Running"],
-	"jump": ["unarmed_jump", "jump", "jumpUp", "jumpDown"],
-	"fall": ["fall", "jumpDown"],
-	"land": ["land", "jumpDown"],
-	"grapple": ["unarmed_jump", "jumpDown", "jump"],
+	"idle": ["unarmed_idle", "idle", "stand", "procedural_idle"],
+	"walk": ["unarmed_walk", "walk", "Walking", "procedural_walk"],
+	"run": ["unarmed_run", "run", "Running", "procedural_run"],
+	"jump": ["unarmed_jump", "jump", "jumpUp", "procedural_jump", "jumpDown"],
+	"fall": ["fall", "procedural_fall", "jumpDown"],
+	"land": ["land", "procedural_idle", "jumpDown"],
+	"grapple":
+	["procedural_grapple", "grapple", "swing", "flying", "unarmed_jump", "jumpDown", "jump"],
+	"wall_crawl": ["procedural_wall_crawl", "wall_crawl", "climb", "procedural_walk"],
 }
 
 @export var walk_speed := 5.0
@@ -47,6 +49,13 @@ const STATE_CLIP_ALIASES := {
 @export var gravity := 28.0
 @export var mouse_sensitivity := 0.0025
 @export var camera_distance := 8.0
+@export var aim_camera_distance := 2.4
+@export var aim_fov := 62.0
+@export var camera_blend_speed := 10.0
+@export var wall_crawl_speed := 3.4
+@export var wall_stick_speed := 2.0
+@export var wall_probe_distance := 1.1
+@export var wall_jump_push := 7.0
 
 var animation_player: AnimationPlayer
 var current_animation_state := ""
@@ -56,6 +65,8 @@ var active_character_root: Node3D
 var yaw := 0.0
 var pitch := deg_to_rad(-12.0)
 var landing_timer := 0.0
+var is_wall_crawling := false
+var wall_normal := Vector3.ZERO
 var human_model_loaded := false
 var character_asset_status := "not_loaded"
 
@@ -111,6 +122,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_SPACE:
 			if grapple.is_active:
 				grapple.release(true)
+			elif is_wall_crawling:
+				velocity = wall_normal * wall_jump_push + Vector3.UP * jump_speed * 0.75
+				is_wall_crawling = false
+				landing_timer = 0.0
+				_play_state("jump")
 			elif is_on_floor():
 				velocity.y = jump_speed
 				landing_timer = 0.0
@@ -127,14 +143,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	var was_on_floor := is_on_floor()
-	_apply_horizontal_input(delta)
-
-	grapple.apply_tether_physics(delta)
-
-	if not is_on_floor():
-		velocity.y -= gravity * delta
-	elif velocity.y < 0.0:
-		velocity.y = 0.0
+	var crawling := _update_wall_crawl()
+	if crawling:
+		velocity = _wall_crawl_velocity()
+	else:
+		_apply_horizontal_input(delta)
+		grapple.apply_tether_physics(delta)
+		if not is_on_floor():
+			velocity.y -= gravity * delta
+		elif velocity.y < 0.0:
+			velocity.y = 0.0
 
 	move_and_slide()
 
@@ -181,6 +199,43 @@ func _apply_horizontal_input(delta: float) -> void:
 	velocity.z = horizontal.z
 
 
+func _update_wall_crawl() -> bool:
+	if grapple.is_active or not Input.is_physical_key_pressed(KEY_Q):
+		is_wall_crawling = false
+		return false
+
+	var probe_direction := -wall_normal if is_wall_crawling else Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var start := global_position + Vector3.UP * 1.0
+	var end := start + probe_direction.normalized() * wall_probe_distance
+	var query := PhysicsRayQueryParameters3D.create(start, end)
+	query.collision_mask = 1
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or absf((hit["normal"] as Vector3).y) > 0.3:
+		is_wall_crawling = false
+		return false
+
+	wall_normal = hit["normal"]
+	is_wall_crawling = true
+	return true
+
+
+func _wall_crawl_velocity() -> Vector3:
+	var horizontal := (
+		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+	)
+	var vertical := (
+		float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
+	)
+	var wall_right := Vector3.UP.cross(wall_normal).normalized()
+	var movement := wall_right * horizontal + Vector3.UP * vertical
+	if movement.length_squared() > 1.0:
+		movement = movement.normalized()
+	if movement.length_squared() > 0.001:
+		visual_root.rotation.y = atan2(-wall_normal.x, -wall_normal.z)
+	return movement * wall_crawl_speed - wall_normal * wall_stick_speed
+
+
 func _cycle_character() -> void:
 	var next_index := (active_character_index + 1) % CHARACTER_OPTIONS.size()
 	_load_character(next_index)
@@ -220,22 +275,29 @@ func _load_character(start_index := 0) -> void:
 				imported_character.scale = Vector3.ONE * 1.3
 
 			var skeleton := _find_skeleton(imported_character)
-			if skeleton != null:
+			if skeleton != null and active_character_label == "BATMAN":
 				_attach_grapple_bracer(skeleton)
 			animation_player = _find_animation_player(imported_character)
+			if animation_player == null and skeleton != null:
+				animation_player = AnimationPlayer.new()
+				animation_player.root_node = NodePath("..")
+				imported_character.add_child(animation_player)
+			var has_native_animation := _has_playable_animation(animation_player)
+			if skeleton != null and animation_player != null:
+				_add_procedural_animations(skeleton, animation_player)
 			human_model_loaded = true
 
-			if _has_playable_animation(animation_player):
+			if has_native_animation:
 				character_asset_status = "animated"
+				_configure_animations()
+			elif skeleton != null and animation_player != null:
+				character_asset_status = "procedural"
 				_configure_animations()
 			else:
 				character_asset_status = "mesh_only"
 				animation_player = null
 				push_warning(
-					(
-						"%s has no usable locomotion clips; loaded as a static mesh for now."
-						% active_character_label
-					)
+					"%s has no skeleton; loaded as a static mesh." % active_character_label
 				)
 			print(
 				"Character loaded: ",
@@ -265,16 +327,184 @@ func _has_playable_animation(candidate: AnimationPlayer) -> bool:
 	return false
 
 
+func _add_procedural_animations(skeleton: Skeleton3D, target: AnimationPlayer) -> void:
+	var animation_root: Node = target.get_node_or_null(target.root_node)
+	if animation_root == null:
+		animation_root = target.get_parent()
+	if animation_root == null:
+		return
+	var skeleton_path := animation_root.get_path_to(skeleton)
+	var bone_candidates := {
+		"hips": ["mixamorig_Hips_00", "mixamorig:Hips", "CC_Base_Hip_03"],
+		"left_thigh":
+		[
+			"mixamorig_LeftUpLeg_015",
+			"mixamorig_LeftUpLeg",
+			"mixamorig:LeftUpLeg",
+			"CC_Base_L_Thigh_05"
+		],
+		"right_thigh":
+		[
+			"mixamorig_RightUpLeg_020",
+			"mixamorig_RightUpLeg",
+			"mixamorig:RightUpLeg",
+			"CC_Base_R_Thigh_020"
+		],
+		"left_calf": ["mixamorig_LeftLeg_016", "mixamorig:LeftLeg", "CC_Base_L_Calf_06"],
+		"right_calf": ["mixamorig_RightLeg_021", "mixamorig:RightLeg", "CC_Base_R_Calf_023"],
+		"left_upper_arm": ["mixamorig_LeftArm_08", "mixamorig:LeftArm", "CC_Base_L_Upperarm_052"],
+		"right_upper_arm":
+		["mixamorig_RightArm_012", "mixamorig:RightArm", "CC_Base_R_Upperarm_076"],
+		"left_forearm":
+		["mixamorig_LeftForeArm_09", "mixamorig:LeftForeArm", "CC_Base_L_Forearm_053"],
+		"right_forearm":
+		["mixamorig_RightForeArm_013", "mixamorig:RightForeArm", "CC_Base_R_Forearm_079"],
+	}
+	var role_bones: Dictionary = {}
+	for role in bone_candidates:
+		for candidate in bone_candidates[role]:
+			var bone_index := skeleton.find_bone(candidate)
+			if bone_index >= 0:
+				role_bones[role] = bone_index
+				break
+	if role_bones.is_empty():
+		return
+
+	var poses := {
+		"procedural_idle": {"base": {}, "sway": {"hips": 0.025}},
+		"procedural_walk":
+		{
+			"base": {},
+			"sway":
+			{
+				"left_thigh": 0.62,
+				"right_thigh": -0.62,
+				"left_calf": 0.32,
+				"right_calf": -0.32,
+				"left_upper_arm": -0.3,
+				"right_upper_arm": 0.3,
+				"hips": 0.04,
+			},
+		},
+		"procedural_run":
+		{
+			"base": {},
+			"sway":
+			{
+				"left_thigh": 0.9,
+				"right_thigh": -0.9,
+				"left_calf": 0.5,
+				"right_calf": -0.5,
+				"left_upper_arm": -0.52,
+				"right_upper_arm": 0.52,
+				"hips": 0.06,
+			},
+		},
+		"procedural_jump":
+		{
+			"base":
+			{
+				"left_thigh": 0.42,
+				"right_thigh": 0.42,
+				"left_calf": -0.35,
+				"right_calf": -0.35,
+				"left_upper_arm": -0.55,
+				"right_upper_arm": -0.55,
+			},
+			"sway": {"left_thigh": 0.08, "right_thigh": -0.08},
+		},
+		"procedural_fall":
+		{
+			"base":
+			{
+				"left_thigh": 0.35,
+				"right_thigh": -0.2,
+				"left_calf": -0.3,
+				"right_calf": -0.15,
+				"left_upper_arm": -0.8,
+				"right_upper_arm": -0.8,
+			},
+			"sway": {"left_thigh": 0.08, "right_thigh": -0.08},
+		},
+		"procedural_grapple":
+		{
+			"base":
+			{
+				"left_thigh": 0.3,
+				"right_thigh": -0.25,
+				"left_calf": -0.25,
+				"right_calf": -0.2,
+				"left_upper_arm": -1.0,
+				"right_upper_arm": -0.35,
+				"left_forearm": -0.45,
+				"right_forearm": -0.2,
+			},
+			"sway": {"left_thigh": 0.12, "right_thigh": -0.12, "hips": 0.08},
+		},
+		"procedural_wall_crawl":
+		{
+			"base":
+			{
+				"left_thigh": 0.35,
+				"right_thigh": -0.35,
+				"left_calf": -0.3,
+				"right_calf": -0.3,
+				"left_upper_arm": -0.55,
+				"right_upper_arm": -0.55,
+				"left_forearm": -0.25,
+				"right_forearm": -0.25,
+			},
+			"sway":
+			{
+				"left_thigh": 0.22,
+				"right_thigh": -0.22,
+				"left_upper_arm": 0.3,
+				"right_upper_arm": -0.3,
+			},
+		},
+	}
+	var axes := {
+		"left_upper_arm": Vector3.BACK,
+		"right_upper_arm": Vector3.FORWARD,
+	}
+	var library := AnimationLibrary.new()
+	for animation_name in poses:
+		var animation := Animation.new()
+		animation.length = 1.0
+		animation.loop_mode = Animation.LOOP_LINEAR
+		var base_angles: Dictionary = poses[animation_name]["base"]
+		var sway_angles: Dictionary = poses[animation_name]["sway"]
+		for role in role_bones:
+			var bone_index: int = role_bones[role]
+			var bone_name := skeleton.get_bone_name(bone_index)
+			var track := animation.add_track(Animation.TYPE_ROTATION_3D)
+			animation.track_set_path(track, NodePath("%s:%s" % [skeleton_path, bone_name]))
+			var axis: Vector3 = axes.get(role, Vector3.RIGHT)
+			for key_index in range(5):
+				var phase := TAU * float(key_index) / 4.0 + PI * 0.5
+				var angle := float(base_angles.get(role, 0.0))
+				angle += float(sway_angles.get(role, 0.0)) * sin(phase)
+				var rotation := Quaternion(axis, angle)
+				animation.track_insert_key(track, float(key_index) * 0.25, rotation)
+		library.add_animation(animation_name, animation)
+	if target.has_animation_library("Procedural"):
+		target.remove_animation_library("Procedural")
+	target.add_animation_library("Procedural", library)
+
+
 func _configure_animations() -> void:
 	for animation_name in animation_player.get_animation_list():
 		var animation := animation_player.get_animation(animation_name)
 		if animation == null:
 			continue
-		animation.loop_mode = Animation.LOOP_NONE
 		var simple_name := str(animation_name)
 		var slash_index := simple_name.rfind("/")
 		if slash_index >= 0:
 			simple_name = simple_name.substr(slash_index + 1)
+		if simple_name.begins_with("procedural_"):
+			animation.loop_mode = Animation.LOOP_LINEAR
+			continue
+		animation.loop_mode = Animation.LOOP_NONE
 		if (
 			simple_name.to_lower()
 			in [
@@ -342,9 +572,9 @@ func _attach_grapple_bracer(skeleton: Skeleton3D) -> void:
 	var cuff := MeshInstance3D.new()
 	cuff.name = "BracerCuff"
 	var cuff_mesh := CylinderMesh.new()
-	cuff_mesh.top_radius = 0.065
-	cuff_mesh.bottom_radius = 0.075
-	cuff_mesh.height = 0.2
+	cuff_mesh.top_radius = 0.08
+	cuff_mesh.bottom_radius = 0.095
+	cuff_mesh.height = 0.24
 	cuff_mesh.radial_segments = 8
 	cuff.mesh = cuff_mesh
 	var dark_metal := StandardMaterial3D.new()
@@ -354,12 +584,21 @@ func _attach_grapple_bracer(skeleton: Skeleton3D) -> void:
 	cuff.material_override = dark_metal
 	attachment.add_child(cuff)
 
+	var glove_shell := MeshInstance3D.new()
+	glove_shell.name = "GrappleGloveShell"
+	var glove_mesh := BoxMesh.new()
+	glove_mesh.size = Vector3(0.2, 0.12, 0.32)
+	glove_shell.mesh = glove_mesh
+	glove_shell.position = Vector3(0.0, 0.0, -0.1)
+	glove_shell.material_override = dark_metal
+	attachment.add_child(glove_shell)
+
 	var housing := MeshInstance3D.new()
 	housing.name = "BracerLauncherHousing"
 	var housing_mesh := BoxMesh.new()
-	housing_mesh.size = Vector3(0.13, 0.08, 0.16)
+	housing_mesh.size = Vector3(0.18, 0.11, 0.22)
 	housing.mesh = housing_mesh
-	housing.position = Vector3(0.0, 0.035, -0.055)
+	housing.position = Vector3(0.0, 0.075, -0.095)
 	var housing_material := StandardMaterial3D.new()
 	housing_material.albedo_color = Color(0.17, 0.22, 0.27)
 	housing_material.metallic = 0.6
@@ -367,12 +606,25 @@ func _attach_grapple_bracer(skeleton: Skeleton3D) -> void:
 	housing.material_override = housing_material
 	attachment.add_child(housing)
 
+	var muzzle := MeshInstance3D.new()
+	muzzle.name = "GrappleMuzzle"
+	var muzzle_mesh := CylinderMesh.new()
+	muzzle_mesh.top_radius = 0.035
+	muzzle_mesh.bottom_radius = 0.05
+	muzzle_mesh.height = 0.18
+	muzzle_mesh.radial_segments = 8
+	muzzle.mesh = muzzle_mesh
+	muzzle.rotation.x = PI * 0.5
+	muzzle.position = Vector3(0.0, 0.08, -0.22)
+	muzzle.material_override = dark_metal
+	attachment.add_child(muzzle)
+
 	var indicator := MeshInstance3D.new()
 	indicator.name = "BracerIndicator"
 	var indicator_mesh := BoxMesh.new()
-	indicator_mesh.size = Vector3(0.035, 0.018, 0.025)
+	indicator_mesh.size = Vector3(0.06, 0.03, 0.055)
 	indicator.mesh = indicator_mesh
-	indicator.position = Vector3(0.0, 0.082, -0.055)
+	indicator.position = Vector3(0.0, 0.14, -0.095)
 	var indicator_material := StandardMaterial3D.new()
 	indicator_material.albedo_color = Color(0.1, 0.78, 0.9)
 	indicator_material.emission_enabled = true
@@ -411,8 +663,12 @@ func _update_camera_rotation() -> void:
 
 func _update_camera_fov(delta: float) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
-	var target_fov := 75.0 + clampf((speed - 10.0) * 0.8, 0.0, 15.0)
-	camera.fov = lerpf(camera.fov, target_fov, minf(1.0, 6.0 * delta))
+	var base_fov := aim_fov if grapple.is_aiming else 75.0
+	var target_fov := base_fov + clampf((speed - 10.0) * 0.8, 0.0, 15.0)
+	var target_distance := aim_camera_distance if grapple.is_aiming else camera_distance
+	var blend := minf(1.0, camera_blend_speed * delta)
+	camera.fov = lerpf(camera.fov, target_fov, blend)
+	spring_arm.spring_length = lerpf(spring_arm.spring_length, target_distance, blend)
 
 
 func _update_animation() -> void:
@@ -420,6 +676,8 @@ func _update_animation() -> void:
 	var state := "idle"
 	if grapple.is_active:
 		state = "grapple"
+	elif is_wall_crawling:
+		state = "wall_crawl"
 	elif not is_on_floor():
 		state = "jump" if velocity.y > 0.0 else "fall"
 	elif landing_timer > 0.0:
@@ -445,6 +703,13 @@ func _play_state(state: String) -> void:
 	if selected.is_empty():
 		push_warning("Missing animation clip '%s' for state '%s'." % [clip, state])
 		return
+	var animation := animation_player.get_animation(selected)
+	if animation != null:
+		animation.loop_mode = (
+			Animation.LOOP_LINEAR
+			if state in ["idle", "walk", "run", "fall", "grapple", "wall_crawl"]
+			else Animation.LOOP_NONE
+		)
 	animation_player.play(selected, 0.16)
 
 

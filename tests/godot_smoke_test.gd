@@ -37,6 +37,7 @@ func _run() -> void:
 		_record("PASS", "Main scene and PlayerController instantiate.")
 		_check_player(player)
 		await _check_grapple(player)
+		await _check_biker_animation(player)
 
 	if city == null:
 		_record("FAIL", "Main scene has no City node.")
@@ -112,6 +113,27 @@ func _check_player(player: PlayerController) -> void:
 				)
 	else:
 		_record("WARN", "Human GLB did not load; gameplay is using the fallback silhouette.")
+
+	var character_skeleton := _find_skeleton(player)
+	if character_skeleton != null:
+		if character_skeleton.find_child("OriginalGrappleBracerAttachment", true, false) != null:
+			_record("PASS", "Grapple bracer is attached to the character skeleton.")
+		else:
+			_record("FAIL", "Character skeleton is missing the grapple bracer attachment.")
+		for state in ["grapple", "wall_crawl"]:
+			if not player._clip_for_state(state).is_empty():
+				_record("PASS", "Animation alias resolved for %s." % state)
+			else:
+				_record("FAIL", "No animation alias resolved for %s." % state)
+
+	player.grapple.is_aiming = true
+	player._update_camera_fov(1.0)
+	if is_equal_approx(player.spring_arm.spring_length, player.aim_camera_distance):
+		_record("PASS", "Aiming pulls the spring-arm camera into the zoomed distance.")
+	else:
+		_record("FAIL", "Aiming did not apply the configured camera zoom.")
+	player.grapple.is_aiming = false
+	player._update_camera_fov(1.0)
 
 	if absf(player.camera_pivot.rotation.z) < 0.0001:
 		_record("PASS", "Camera orbit has zero roll at startup.")
@@ -237,10 +259,62 @@ func _check_grapple(player: PlayerController) -> void:
 	player.grapple.fire()
 	if player.grapple.is_active:
 		_record("PASS", "Grapple raycast acquired a temporary test collider.")
+		var initial_rope_length := player.grapple.rope_rest_length
+		player.grapple.apply_tether_physics(1.0 / 60.0)
+		if player.grapple.rope_rest_length < initial_rope_length:
+			_record("PASS", "Grapple winch automatically reels in the cable.")
+		else:
+			_record("FAIL", "Grapple winch did not shorten the cable.")
+		player.grapple.anchor_point = player.global_position + Vector3.UP * 0.5
+		player.grapple.apply_tether_physics(1.0 / 60.0)
+		if not player.grapple.is_active:
+			_record("PASS", "Grapple releases on arrival instead of leaving the hero suspended.")
+		else:
+			_record("FAIL", "Grapple stayed attached after reaching its arrival distance.")
 	else:
 		_record("FAIL", "Grapple raycast did not acquire the temporary test collider.")
 	player.grapple.release(false)
 	target.queue_free()
+
+
+func _check_biker_animation(player: PlayerController) -> void:
+	player._load_character(1)
+	await process_frame
+	if player.active_character_label != "BIKER":
+		_record("WARN", "Biker GLB is unavailable; its T-pose regression check was skipped.")
+		player._load_character(0)
+		await process_frame
+		return
+
+	if player.character_asset_status == "procedural" and player.animation_player != null:
+		_record("PASS", "Biker's unusable imported clips are replaced by procedural animation.")
+	else:
+		_record("FAIL", "Biker has no playable procedural animation.")
+	var skeleton := _find_skeleton(player)
+	if skeleton == null:
+		_record("FAIL", "Biker has no Skeleton3D for its T-pose repair.")
+	else:
+		var thigh_index := skeleton.find_bone("CC_Base_L_Thigh_05")
+		var walk_clip := player._clip_for_state("walk")
+		if thigh_index >= 0 and not walk_clip.is_empty():
+			player.animation_player.play(walk_clip, 0.0)
+			player.animation_player.seek(0.0, true)
+			var start_rotation := skeleton.get_bone_pose_rotation(thigh_index)
+			player.animation_player.seek(0.5, true)
+			var middle_rotation := skeleton.get_bone_pose_rotation(thigh_index)
+			if 1.0 - absf(start_rotation.dot(middle_rotation)) > 0.0001:
+				_record("PASS", "Biker's procedural walk changes its sampled leg pose.")
+			else:
+				_record("FAIL", "Biker's procedural walk does not change its sampled leg pose.")
+		else:
+			_record("FAIL", "Could not sample Biker's procedural walk on the left thigh.")
+		if skeleton.find_child("OriginalGrappleBracerAttachment", true, false) == null:
+			_record("PASS", "Batman-only grapple bracer is not attached to Biker.")
+		else:
+			_record("FAIL", "Batman grapple bracer was incorrectly attached to Biker.")
+
+	player._load_character(0)
+	await process_frame
 
 
 func _has_clip(animation_names: Array, wanted: String) -> bool:
