@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+
+# Godot 4 cache & local files (prevents GitHub Desktop pull conflicts!)
+.godot/
+*.translation
+export_presets.cfg
+
+# Heavy assets (3D models, textures, audio, animations > Git limits)
+assets_heavy/
+*.fbx
+*.blend
+*.blend1
+*.glb
+*.gltf
+*.bam
+*.wav
+*.mp3
+*.ogg
+*.png
+*.jpg
+*.jpeg
+*.tga
+*.hdr
+
+# Screenshots & logs
+screenshots/
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
