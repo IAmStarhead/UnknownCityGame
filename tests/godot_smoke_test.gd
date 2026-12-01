@@ -85,6 +85,25 @@ func _check_player(player: PlayerController) -> void:
 		_record(
 			"FAIL", "Camera orbit has non-zero roll: %.4f rad." % player.camera_pivot.rotation.z
 		)
+	var camera_to_hero := (
+		(player.global_position + Vector3.UP - player.camera.global_position).normalized()
+	)
+	var camera_alignment := (-player.camera.global_transform.basis.z).normalized().dot(
+		camera_to_hero
+	)
+	if (
+		player.camera.global_position.y > player.camera_pivot.global_position.y
+		and camera_alignment > 0.85
+	):
+		_record("PASS", "Camera is behind/above the hero and aimed at the character.")
+	else:
+		_record(
+			"FAIL",
+			(
+				"Camera framing is wrong: height %.2f, aim dot %.3f."
+				% [player.camera.global_position.y, camera_alignment]
+			)
+		)
 
 	if player.is_on_floor():
 		_record("PASS", "CharacterBody3D starts on the city floor.")
