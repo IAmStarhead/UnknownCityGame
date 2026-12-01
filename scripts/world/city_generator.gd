@@ -2,6 +2,12 @@ class_name CityGenerator
 extends Node3D
 
 const CITY_ROOT := "res://assets_heavy/city"
+const IMPORTED_CITY_PATHS := [
+	"res://realistic_city.glb",
+	"res://assets_heavy/incoming_from_main/realistic_city.glb",
+]
+const IMPORTED_CITY_SCALE := 0.01
+const IMPORTED_CITY_OFFSET := Vector3(-1318.13, 0.154, 796.47)
 const ROAD_X := [-35.0, -21.0, -7.0, 7.0, 21.0, 35.0]
 const PLOTS := [
 	Vector2(-28, -28),
@@ -60,10 +66,71 @@ const TOWER_MODELS := [
 
 
 func _ready() -> void:
+	if _load_imported_city():
+		return
 	_build_ground()
 	_build_roads()
 	_build_sidewalks()
 	_build_buildings()
+
+
+func _load_imported_city() -> bool:
+	for city_path in IMPORTED_CITY_PATHS:
+		if not ResourceLoader.exists(city_path):
+			continue
+		var packed := load(city_path) as PackedScene
+		if packed == null:
+			push_warning("Could not import city GLB: %s" % city_path)
+			continue
+		var imported_city := packed.instantiate() as Node3D
+		if imported_city == null:
+			continue
+		imported_city.name = "ImportedRealisticCity"
+		imported_city.scale = Vector3.ONE * IMPORTED_CITY_SCALE
+		imported_city.position = IMPORTED_CITY_OFFSET
+		add_child(imported_city)
+
+		var mesh_nodes: Array[MeshInstance3D] = []
+		_collect_mesh_instances(imported_city, mesh_nodes)
+		if mesh_nodes.is_empty():
+			imported_city.queue_free()
+			continue
+
+		var collision_count := 0
+		for mesh_instance in mesh_nodes:
+			if mesh_instance.mesh == null:
+				continue
+			var shape := mesh_instance.mesh.create_trimesh_shape()
+			if shape == null:
+				continue
+			var static_body := StaticBody3D.new()
+			static_body.name = "ImportedCityStaticCollision"
+			static_body.collision_layer = 1
+			static_body.collision_mask = 1
+			add_child(static_body)
+			var collision := CollisionShape3D.new()
+			collision.shape = shape
+			static_body.add_child(collision)
+			static_body.global_transform = mesh_instance.global_transform
+			collision_count += 1
+
+		print(
+			"Imported realistic city: ",
+			city_path,
+			"; mesh nodes: ",
+			mesh_nodes.size(),
+			"; static trimesh colliders: ",
+			collision_count
+		)
+		return true
+	return false
+
+
+func _collect_mesh_instances(root: Node, result: Array[MeshInstance3D]) -> void:
+	if root is MeshInstance3D:
+		result.append(root)
+	for child in root.get_children():
+		_collect_mesh_instances(child, result)
 
 
 func _build_ground() -> void:

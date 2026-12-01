@@ -15,3 +15,15 @@ The optional prototype asset bundle is downloaded into the git-ignored `assets_h
 - Asset mirror used by the pinned downloader: [RezLala/Render3DLibrary](https://github.com/RezLala/Render3DLibrary).
 
 Attribution is not required under CC0; sources are recorded here for provenance and courtesy.
+
+## Additional characters and imported city (provided in `main`)
+
+- **Hatch Batman** (`hatch_batman.glb`): model by nitwit.friends, Sketchfab page labels it CC BY 4.0. Credit: [Hatch Batman](https://sketchfab.com/3d-models/hatch-batman-d5bf95c4f6ca4752aedc462307c46f5c). The runtime scales it for the player capsule and adds an original procedural grapple bracer; model page describes a game rig but does not promise licensed Batman IP or a separated cape mesh.
+- **80's mystery biker** (`80s_mystery_biker.glb`): model page by thomasdonovan26 labels it CC BY 4.0 and states that it is a re-upload from Steam Workshop, re-rigged with AccuRig. Credit: [80's mystery biker](https://sketchfab.com/3d-models/80s-mystery-biker-98464f40e6bb48ffa424be880f217a8b); original Workshop link listed on its page: [item 316129751](https://steamcommunity.com/sharedfiles/filedetails/?id=316129751). Rights in the original Workshop asset are not independently confirmed.
+- **Realistic city** (`realistic_city.glb`): city by Pasha with collaborator Katydid; Sketchfab page labels it CC BY 4.0. Credit: [Realistic city](https://sketchfab.com/3d-models/realistic-city-8dbfd6fc44c046c68853d9c95cc2918c). Imported scale/position and generated static collision meshes are project-side changes.
+
+CC BY attribution and modifications must be preserved in distributed builds. A platform license label is not independent verification of third-party character rights.
+
+## Grappling physics
+
+- The spring-and-damper tether model in `scripts/player/grapple_tool.gd` is adapted from [OverlordDestro/DestroHook](https://github.com/OverlordDestro/DestroHook), a Godot 4.3 3D spring-based grappling add-on. The source project is MIT-licensed; its license notice is preserved at `third_party/destrohook/LICENSE`. This project keeps its own player controller, raycast, rope drawing, and controls, while adapting the source spring/damping force calculation for this CharacterBody3D. The original addon documents reel-in/out and jump thrust; our wheel controls shorten/lengthen the rope and Space releases with retained swing momentum plus a small launch impulse.

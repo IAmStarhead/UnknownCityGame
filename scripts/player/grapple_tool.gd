@@ -1,7 +1,14 @@
 class_name GrappleTool
 extends Node3D
 
+# Spring-and-damper grapple math adapted from DestroHook by Lord Destro.
+# MIT license and attribution: res://third_party/destrohook/LICENSE
 @export var maximum_range := 78.0
+@export var minimum_rope_length := 2.0
+@export var rope_reel_speed := 9.0
+@export var spring_stiffness := 10.0
+@export var spring_damping := 1.0
+@export var maximum_tether_speed := 30.0
 @export var launch_speed := 4.5
 @export var launch_vertical_speed := 11.7
 @export var anchor_release_distance := 1.35
@@ -9,7 +16,9 @@ extends Node3D
 var player: CharacterBody3D
 var camera: Camera3D
 var anchor_point := Vector3.ZERO
+var rope_rest_length := 0.0
 var is_active := false
+var is_aiming := false
 var rope_mesh: ImmediateMesh
 var rope_instance: MeshInstance3D
 var rope_material: StandardMaterial3D
@@ -36,6 +45,10 @@ func toggle() -> void:
 		fire()
 
 
+func set_aiming(aiming: bool) -> void:
+	is_aiming = aiming
+
+
 func fire() -> void:
 	if camera == null or player == null:
 		return
@@ -48,15 +61,46 @@ func fire() -> void:
 	if hit.is_empty():
 		return
 	anchor_point = hit["position"]
+	var distance := player.global_position.distance_to(anchor_point)
+	# Start with the cable partly reeled, so the spring gives an immediate,
+	# tunable pull instead of teleporting the character to the anchor.
+	rope_rest_length = maxf(minimum_rope_length, distance * (2.0 / 3.0))
 	is_active = true
 	rope_instance.visible = true
+
+
+func reel(amount: float) -> void:
+	if not is_active:
+		return
+	rope_rest_length = clampf(rope_rest_length + amount, minimum_rope_length, maximum_range)
+
+
+func apply_tether_physics(delta: float) -> void:
+	if not is_active or player == null:
+		return
+	var offset := anchor_point - player.global_position
+	var distance := offset.length()
+	if distance < anchor_release_distance:
+		release(false)
+		return
+	var pull_direction := offset / distance
+	var extension := distance - rope_rest_length
+	if extension <= 0.0:
+		return
+
+	# DestroHook's spring/damper model: tension grows with cable stretch;
+	# damping removes radial bounce while leaving tangential swing momentum.
+	var spring_force := spring_stiffness * extension * 2.0
+	var damping_force := -player.velocity.dot(pull_direction) * spring_damping
+	var tension := maxf(0.0, spring_force + damping_force)
+	player.velocity += pull_direction * tension * delta
+	player.velocity = player.velocity.limit_length(maximum_tether_speed)
 
 
 func pull_direction(player_position: Vector3) -> Vector3:
 	if not is_active:
 		return Vector3.ZERO
-	var hand_position := player_position + Vector3.UP * 1.25
-	var offset := anchor_point - hand_position
+	var offset := anchor_point - (player_position + Vector3.UP * 1.25)
 	if offset.length() < anchor_release_distance:
 		release(false)
 		return Vector3.ZERO
@@ -65,9 +109,14 @@ func pull_direction(player_position: Vector3) -> Vector3:
 
 func release(launch: bool) -> void:
 	if launch and player != null and camera != null:
+		var direction := pull_direction(player.global_position)
+		var tangent := player.velocity.slide(direction).normalized()
+		if tangent.length_squared() < 0.001:
+			tangent = -camera.global_transform.basis.z
+		player.velocity += tangent * launch_speed
 		player.velocity.y = maxf(player.velocity.y, launch_vertical_speed)
-		player.velocity += (-camera.global_transform.basis.z).normalized() * launch_speed
 	is_active = false
+	is_aiming = false
 	if rope_instance != null:
 		rope_instance.visible = false
 		rope_mesh.clear_surfaces()
