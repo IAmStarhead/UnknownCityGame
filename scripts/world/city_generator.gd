@@ -91,7 +91,7 @@ func _load_imported_city() -> bool:
 		add_child(imported_city)
 
 		var mesh_nodes: Array[MeshInstance3D] = []
-		_collect_mesh_instances(imported_city, mesh_nodes)
+		_collect_imported_mesh_instances(imported_city, mesh_nodes)
 		if mesh_nodes.is_empty():
 			imported_city.queue_free()
 			continue
@@ -126,11 +126,11 @@ func _load_imported_city() -> bool:
 	return false
 
 
-func _collect_mesh_instances(root: Node, result: Array[MeshInstance3D]) -> void:
+func _collect_imported_mesh_instances(root: Node, result: Array[MeshInstance3D]) -> void:
 	if root is MeshInstance3D:
 		result.append(root)
 	for child in root.get_children():
-		_collect_mesh_instances(child, result)
+		_collect_imported_mesh_instances(child, result)
 
 
 func _build_ground() -> void:
