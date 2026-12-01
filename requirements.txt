@@ -1,2 +1,4 @@
+# Optional dependencies for the retired Ursina prototype and its legacy checks.
+# The active Godot project itself does not require Python packages.
 ursina>=7.0.0
 panda3d-gltf>=1.2.0

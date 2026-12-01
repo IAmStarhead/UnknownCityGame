@@ -1,3 +1,8 @@
+# Godot import/cache files and local editor state
+.godot/
+*.translation
+export_presets.cfg
+
 # Python
 __pycache__/
 *.py[cod]
@@ -7,11 +12,6 @@ __pycache__/
 venv/
 .venv/
 env/
-
-# Godot 4 cache & local files (prevents GitHub Desktop pull conflicts!)
-.godot/
-*.translation
-export_presets.cfg
 
 # Heavy assets (3D models, textures, audio, animations > Git limits)
 assets_heavy/
@@ -30,8 +30,10 @@ assets_heavy/
 *.tga
 *.hdr
 
-# Screenshots & logs
+# Screenshots, reports & logs
 screenshots/
+runtime_check_report.txt
+runtime_check_report_godot.txt
 *.log
 
 # IDE / OS

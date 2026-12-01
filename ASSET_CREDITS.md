@@ -6,7 +6,7 @@ The optional prototype asset bundle is downloaded into the git-ignored `assets_h
 
 - **Player model:** `player_base.glb`, made with MPFB2 / MakeHuman. The source project identifies the model as **CC0 1.0** and describes it as a 1.75 m, Y-up, +Z-facing character with a 53-bone `mixamorig` rig. Source and asset credits: [sthak34-sudo/UIC-campus-game — CREDITS.md](https://github.com/sthak34-sudo/UIC-campus-game/blob/main/CREDITS.md).
 - **Animation clips:** `player_anims_cc0.glb`, from Quaternius' **Universal Animation Library (Standard)**, **CC0 1.0**, retargeted by the source project onto the same character skeleton. Source: [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html).
-- The installer removes unsupported KTX2 texture references, keeps the highest model LOD, and assigns simple blue-suit/skin/hair material colors for Panda3D compatibility. The source mesh and animation clips remain CC0 assets.
+- The installer removes unsupported KTX2 texture references, keeps the highest model LOD, assigns simple blue-suit/skin/hair material colors, and generates `player_godot.glb` by combining the matching mesh and animation channels for Godot's native glTF importer. The source mesh and animation clips remain CC0 assets.
 
 ## City environment
 
