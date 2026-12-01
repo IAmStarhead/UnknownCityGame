@@ -11,10 +11,8 @@ def input(key):
 
     if key == "left mouse down":
         mouse.locked = True
-        mouse.visible = False
     elif key == "escape":
         mouse.locked = False
-        mouse.visible = True
         if application.base:
             application.base.userExit()
 
@@ -42,9 +40,9 @@ def main():
     from src.player.controller import PlayerController
     from src.world.test_city import create_test_city
 
-    app = Ursina(title="UnknownCityGame — Graybox Prototype", size=(1280, 720), borderless=False)
+    app = Ursina(title="UnknownCityGame — Graybox Prototype", icon="", size=(1280, 720), borderless=False)
     window.fps_counter.enabled = True
-    window.color = color.rgb(135, 206, 235)
+    window.color = color.rgb32(135, 206, 235)
 
     create_test_city()
     PlayerController(position=(0, 0, 0))

@@ -8,7 +8,7 @@ from ursina import Entity, Vec3, camera, color, held_keys, mouse, raycast, time
 class PlayerController(Entity):
     def __init__(self, position=(0, 0, 0)):
         super().__init__(
-            name="player", model="cube", color=color.rgb(52, 112, 155),
+            name="player", model="cube", color=color.rgb32(52, 112, 155),
             scale=(0.75, 1.8, 0.65), origin_y=-0.5,
             position=position, collider="box",
         )

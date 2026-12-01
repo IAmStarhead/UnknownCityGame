@@ -18,12 +18,12 @@ def create_test_city():
 
     # The ground's top surface is at y=0, matching the player's spawn height.
     city.append(Entity(
-        name="city_ground", model="cube", color=color.rgb(112, 116, 119),
+        name="city_ground", model="cube", color=color.rgb32(112, 116, 119),
         scale=(112, 0.2, 112), position=(0, -0.1, 0), collider="box",
     ))
 
     # Broad asphalt strips form a simple, readable street grid.
-    road_color = color.rgb(70, 73, 76)
+    road_color = color.rgb32(70, 73, 76)
     for x in (-35, -21, -7, 7, 21, 35):
         city.append(Entity(
             name="street_x", model="cube", color=road_color,
@@ -36,7 +36,7 @@ def create_test_city():
         ))
 
     # Pale sidewalk strips help distinguish lots from the asphalt.
-    sidewalk_color = color.rgb(142, 145, 147)
+    sidewalk_color = color.rgb32(142, 145, 147)
     for x in (-31.8, -24.2, -17.8, -10.2, 10.2, 17.8, 24.2, 31.8):
         city.append(Entity(
             name="sidewalk", model="cube", color=sidewalk_color,
@@ -50,8 +50,8 @@ def create_test_city():
 
     heights = (7, 11, 15, 9, 19, 13, 8, 17, 12, 22, 10, 15, 20, 8, 13, 18, 11, 16)
     facades = (
-        color.rgb(150, 153, 155), color.rgb(161, 162, 160),
-        color.rgb(140, 145, 148), color.rgb(170, 169, 164),
+        color.rgb32(150, 153, 155), color.rgb32(161, 162, 160),
+        color.rgb32(140, 145, 148), color.rgb32(170, 169, 164),
     )
     for index, (x, z) in enumerate(_BUILDING_PLOTS):
         height = heights[index % len(heights)]
