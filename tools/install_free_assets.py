@@ -166,6 +166,51 @@ def prepare_animation_bundle(source: Path, destination: Path) -> None:
     write_glb(destination, document, binary)
 
 
+def prepare_godot_character(body_path: Path, animation_path: Path, destination: Path) -> None:
+    """Combine the matching CC0 mesh and animation-only GLB for Godot import."""
+    document, binary = read_glb(body_path.read_bytes())
+    animation_document, animation_binary = read_glb(animation_path.read_bytes())
+
+    body_nodes = {
+        node["name"]: index
+        for index, node in enumerate(document.get("nodes", []))
+        if node.get("name")
+    }
+    animation_nodes = animation_document.get("nodes", [])
+    node_remap = {}
+    for index, node in enumerate(animation_nodes):
+        node_name = node.get("name")
+        if node_name not in body_nodes:
+            raise ValueError(f"Animation node {node_name!r} is absent from the player rig")
+        node_remap[index] = body_nodes[node_name]
+
+    view_offset = len(document.get("bufferViews", []))
+    accessor_offset = len(document.get("accessors", []))
+    binary_offset = len(binary)
+
+    for view in animation_document.get("bufferViews", []):
+        view["byteOffset"] = binary_offset + view.get("byteOffset", 0)
+        view["buffer"] = 0
+    for accessor in animation_document.get("accessors", []):
+        if "bufferView" in accessor:
+            accessor["bufferView"] += view_offset
+    for animation in animation_document.get("animations", []):
+        for sampler in animation.get("samplers", []):
+            sampler["input"] += accessor_offset
+            sampler["output"] += accessor_offset
+        for channel in animation.get("channels", []):
+            channel["sampler"] = channel.get("sampler", 0)
+            channel["target"]["node"] = node_remap[channel["target"]["node"]]
+
+    document.setdefault("bufferViews", []).extend(animation_document.get("bufferViews", []))
+    document.setdefault("accessors", []).extend(animation_document.get("accessors", []))
+    document.setdefault("animations", []).extend(animation_document.get("animations", []))
+    document["buffers"] = [{"byteLength": len(binary) + len(animation_binary)}]
+    document["asset"]["generator"] = "UnknownCityGame CC0 GLB combiner"
+    combined = binary + animation_binary
+    write_glb(destination, document, combined)
+
+
 def install(force: bool = False) -> None:
     raw_paths: dict[str, Path] = {}
     for index, (repository, sha, relative_path) in enumerate(ASSETS, start=1):
@@ -192,8 +237,14 @@ def install(force: bool = False) -> None:
     anim_source = ASSET_ROOT / ".downloads/player_anims.source.glb"
     if not player_source.exists() or not anim_source.exists():
         raise RuntimeError("Character source downloads are missing; rerun without deleting assets_heavy/.downloads")
-    prepare_player_mesh(player_source, ASSET_ROOT / "characters/player_base.glb")
-    prepare_animation_bundle(anim_source, ASSET_ROOT / "characters/player_anims_cc0.glb")
+    player_mesh = ASSET_ROOT / "characters/player_base.glb"
+    player_animations = ASSET_ROOT / "characters/player_anims_cc0.glb"
+    prepare_player_mesh(player_source, player_mesh)
+    prepare_animation_bundle(anim_source, player_animations)
+    prepare_godot_character(
+        player_mesh, player_animations,
+        ASSET_ROOT / "characters/player_godot.glb",
+    )
 
     print("\nFree CC0 assets installed under assets_heavy/.")
     print("Run: python main.py")

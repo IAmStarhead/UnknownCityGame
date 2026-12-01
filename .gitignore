@@ -1,3 +1,6 @@
+# Godot import/cache files
+.godot/
+
 # Python
 __pycache__/
 *.py[cod]
@@ -28,6 +31,7 @@ assets_heavy/
 # Screenshots, runtime diagnostics & logs
 screenshots/
 runtime_check_report.txt
+runtime_check_report_godot.txt
 *.log
 
 # IDE / OS

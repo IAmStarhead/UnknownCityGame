@@ -1,0 +1,221 @@
+extends SceneTree
+
+var entries: Array[String] = []
+var failures := 0
+var warnings := 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var main_resource := load("res://scenes/main.tscn") as PackedScene
+	if main_resource == null:
+		_record("FAIL", "Could not load res://scenes/main.tscn")
+		_write_report()
+		quit(1)
+		return
+
+	var main := main_resource.instantiate()
+	root.add_child(main)
+	await process_frame
+	await physics_frame
+	await physics_frame
+
+	var player := main.get_node_or_null("Player") as PlayerController
+	if player == null:
+		_record("FAIL", "Main scene has no PlayerController at node Main/Player")
+	else:
+		_record("PASS", "Main scene and PlayerController instantiate.")
+		_check_player(player)
+		await _check_grapple(player)
+
+	var city := main.get_node_or_null("City")
+	if city == null:
+		_record("FAIL", "Main scene has no City node.")
+	else:
+		var buildings := 0
+		var bodies := 0
+		for child in city.get_children():
+			if child.name.begins_with("Building_"):
+				buildings += 1
+				if child is StaticBody3D and child.get_child_count() > 0:
+					bodies += 1
+		if buildings == 18 and bodies == 18:
+			_record("PASS", "City generated %d collidable building bodies." % bodies)
+		else:
+			_record(
+				"FAIL",
+				(
+					"Expected 18 collidable buildings; found %d buildings, %d bodies."
+					% [buildings, bodies]
+				)
+			)
+
+	_write_report()
+	quit(1 if failures > 0 else 0)
+
+
+func _check_player(player: PlayerController) -> void:
+	if player.human_model_loaded:
+		_record("PASS", "Human character GLB instantiated.")
+		if player.animation_player == null:
+			_record("FAIL", "Character scene has no AnimationPlayer.")
+		else:
+			var names := player.animation_player.get_animation_list()
+			var required := [
+				"unarmed_idle", "unarmed_walk", "unarmed_run", "unarmed_jump", "fall", "land"
+			]
+			var missing: Array[String] = []
+			for clip in required:
+				if not _has_clip(names, clip):
+					missing.append(clip)
+			if missing.is_empty():
+				_record("PASS", "Required animation clips found: %d total." % names.size())
+				_check_animation_tracks(player, required)
+			else:
+				_record("FAIL", "Missing required animation clips: %s" % ", ".join(missing))
+	else:
+		_record("WARN", "Human GLB did not load; gameplay is using the fallback silhouette.")
+
+	if absf(player.camera_pivot.rotation.z) < 0.0001:
+		_record("PASS", "Camera orbit has zero roll at startup.")
+	else:
+		_record(
+			"FAIL", "Camera orbit has non-zero roll: %.4f rad." % player.camera_pivot.rotation.z
+		)
+
+	if player.is_on_floor():
+		_record("PASS", "CharacterBody3D starts on the city floor.")
+	else:
+		_record("WARN", "Player is not yet grounded; the physics server may need more frames.")
+
+	var jump := InputEventKey.new()
+	jump.keycode = KEY_SPACE
+	jump.pressed = true
+	player._unhandled_input(jump)
+	if is_equal_approx(player.velocity.y, player.jump_speed):
+		_record("PASS", "Jump input sets the configured upward velocity.")
+	else:
+		_record(
+			"FAIL",
+			"Jump input did not set upward velocity; current y speed %.3f." % player.velocity.y
+		)
+
+
+func _check_animation_tracks(player: PlayerController, required: Array) -> void:
+	var skeleton := _find_skeleton(player)
+	if skeleton == null:
+		_record("FAIL", "The imported character has no Skeleton3D node.")
+		return
+	var bone_index := -1
+	for bone_name in ["mixamorig:LeftUpLeg", "LeftUpLeg"]:
+		bone_index = skeleton.find_bone(bone_name)
+		if bone_index >= 0:
+			break
+	if bone_index < 0:
+		_record("FAIL", "Could not find the left upper-leg bone for animation sampling.")
+		return
+
+	for clip in required:
+		var actual_name := _resolve_clip(player.animation_player, clip)
+		if actual_name.is_empty():
+			continue
+		var animation := player.animation_player.get_animation(actual_name)
+		if animation == null or animation.get_track_count() == 0 or animation.length <= 0.05:
+			_record("FAIL", "Animation '%s' has no usable tracks/duration." % clip)
+			continue
+		if clip not in ["unarmed_walk", "unarmed_run", "unarmed_jump", "fall"]:
+			continue
+		player.animation_player.play(actual_name, 0.0)
+		player.animation_player.seek(0.0, true)
+		var start_rotation := skeleton.get_bone_pose_rotation(bone_index)
+		var start_position := skeleton.get_bone_pose_position(bone_index)
+		player.animation_player.seek(animation.length * 0.5, true)
+		var middle_rotation := skeleton.get_bone_pose_rotation(bone_index)
+		var middle_position := skeleton.get_bone_pose_position(bone_index)
+		var motion := 1.0 - absf(start_rotation.dot(middle_rotation))
+		motion += start_position.distance_to(middle_position)
+		if motion <= 0.0001:
+			_record("FAIL", "Animation '%s' did not change the sampled skeleton pose." % clip)
+		else:
+			_record("PASS", "Animation '%s' changes the sampled leg pose (%.4f)." % [clip, motion])
+
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node
+	for child in node.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+
+func _resolve_clip(animation_player: AnimationPlayer, wanted: String) -> String:
+	for animation_name in animation_player.get_animation_list():
+		if str(animation_name) == wanted or str(animation_name).ends_with("/" + wanted):
+			return str(animation_name)
+	return ""
+
+
+func _check_grapple(player: PlayerController) -> void:
+	var target := StaticBody3D.new()
+	target.name = "SelfCheckGrappleTarget"
+	var shape_node := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(3, 3, 3)
+	shape_node.shape = shape
+	target.add_child(shape_node)
+	root.add_child(target)
+	target.global_position = (
+		player.camera.global_position + (-player.camera.global_transform.basis.z) * 7.0
+	)
+	await physics_frame
+	player.grapple.fire()
+	if player.grapple.is_active:
+		_record("PASS", "Grapple raycast acquired a temporary test collider.")
+	else:
+		_record("FAIL", "Grapple raycast did not acquire the temporary test collider.")
+	player.grapple.release(false)
+	target.queue_free()
+
+
+func _has_clip(animation_names: Array, wanted: String) -> bool:
+	for animation_name in animation_names:
+		if str(animation_name) == wanted or str(animation_name).ends_with("/" + wanted):
+			return true
+	return false
+
+
+func _record(level: String, message: String) -> void:
+	entries.append("[%s] %s" % [level, message])
+	print(entries[-1])
+	if level == "FAIL":
+		failures += 1
+	elif level == "WARN":
+		warnings += 1
+
+
+func _write_report() -> void:
+	var overall := "FAIL" if failures > 0 else "WARN" if warnings > 0 else "PASS"
+	var lines := [
+		"UnknownCityGame — Godot 4 runtime self-check",
+		"Engine: %s" % Engine.get_version_info(),
+		"OS: %s" % OS.get_name(),
+		"Overall: %s | failures: %d | warnings: %d" % [overall, failures, warnings],
+		"",
+		"Checks:",
+	]
+	lines.append_array(entries)
+	lines.append("")
+	lines.append(
+		"Limit: headless only; visual presentation and animation quality need manual review."
+	)
+	var report := FileAccess.open("res://runtime_check_report_godot.txt", FileAccess.WRITE)
+	if report != null:
+		report.store_string("\n".join(lines) + "\n")
+		print("Report written: res://runtime_check_report_godot.txt")
+	else:
+		push_error("Could not write Godot runtime self-check report.")
