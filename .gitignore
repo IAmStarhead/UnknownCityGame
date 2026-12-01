@@ -8,6 +8,11 @@ venv/
 .venv/
 env/
 
+# Godot 4 cache & local files (prevents GitHub Desktop pull conflicts!)
+.godot/
+*.translation
+export_presets.cfg
+
 # Heavy assets (3D models, textures, audio, animations > Git limits)
 assets_heavy/
 *.fbx
@@ -25,9 +30,8 @@ assets_heavy/
 *.tga
 *.hdr
 
-# Screenshots, runtime diagnostics & logs
+# Screenshots & logs
 screenshots/
-runtime_check_report.txt
 *.log
 
 # IDE / OS
