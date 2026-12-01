@@ -38,6 +38,7 @@ func _run() -> void:
 		_check_player(player)
 		await _check_grapple(player)
 		await _check_biker_animation(player)
+		await _check_wall_crawl(player)
 
 	if city == null:
 		_record("FAIL", "Main scene has no City node.")
@@ -315,6 +316,37 @@ func _check_biker_animation(player: PlayerController) -> void:
 
 	player._load_character(0)
 	await process_frame
+
+
+func _check_wall_crawl(player: PlayerController) -> void:
+	var wall := StaticBody3D.new()
+	wall.name = "SelfCheckWall"
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 3.0, 0.2)
+	collision.shape = box
+	wall.add_child(collision)
+	root.add_child(wall)
+	wall.global_position = player.global_position + Vector3(0.0, 1.0, -0.55)
+	await physics_frame
+
+	if player._update_wall_crawl(true):
+		_record("PASS", "Wall-crawl probe detects a nearby vertical surface.")
+		var crawl_velocity := player._wall_crawl_velocity()
+		if crawl_velocity.dot(player.wall_normal) > 0.0:
+			_record("PASS", "Wall-follow controller corrects outward to preserve body clearance.")
+		else:
+			_record("FAIL", "Wall-follow controller pushes the hero into the wall.")
+		player._update_animation()
+		if player.current_animation_state == "wall_crawl":
+			_record("PASS", "Wall-crawl state selects its dedicated animation.")
+		else:
+			_record("FAIL", "Wall-crawl state did not select its animation.")
+	else:
+		_record("FAIL", "Wall-crawl probe missed the nearby test surface.")
+
+	player._update_wall_crawl(false)
+	wall.queue_free()
 
 
 func _has_clip(animation_names: Array, wanted: String) -> bool:

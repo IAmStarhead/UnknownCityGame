@@ -133,6 +133,9 @@ func update_rope() -> void:
 	if not is_active or rope_mesh == null or camera == null or player == null:
 		return
 	var hand_position := player.global_position + Vector3.UP * 1.25
+	var launcher := player.find_child("GrappleMuzzle", true, false) as Node3D
+	if launcher != null:
+		hand_position = launcher.global_position
 	rope_mesh.clear_surfaces()
 	rope_mesh.surface_begin(Mesh.PRIMITIVE_LINES, rope_material)
 	rope_mesh.surface_add_vertex(rope_instance.to_local(hand_position))

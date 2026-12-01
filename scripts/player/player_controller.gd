@@ -55,6 +55,8 @@ const STATE_CLIP_ALIASES := {
 @export var wall_crawl_speed := 3.4
 @export var wall_stick_speed := 2.0
 @export var wall_probe_distance := 1.1
+@export var wall_clearance := 0.55
+@export var wall_follow_gain := 10.0
 @export var wall_jump_push := 7.0
 
 var animation_player: AnimationPlayer
@@ -67,6 +69,7 @@ var pitch := deg_to_rad(-12.0)
 var landing_timer := 0.0
 var is_wall_crawling := false
 var wall_normal := Vector3.ZERO
+var wall_surface_distance := 0.0
 var human_model_loaded := false
 var character_asset_status := "not_loaded"
 
@@ -143,7 +146,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	var was_on_floor := is_on_floor()
-	var crawling := _update_wall_crawl()
+	var crawling := _update_wall_crawl(Input.is_physical_key_pressed(KEY_Q))
 	if crawling:
 		velocity = _wall_crawl_velocity()
 	else:
@@ -199,8 +202,8 @@ func _apply_horizontal_input(delta: float) -> void:
 	velocity.z = horizontal.z
 
 
-func _update_wall_crawl() -> bool:
-	if grapple.is_active or not Input.is_physical_key_pressed(KEY_Q):
+func _update_wall_crawl(requested: bool) -> bool:
+	if grapple.is_active or not requested:
 		is_wall_crawling = false
 		return false
 
@@ -216,6 +219,9 @@ func _update_wall_crawl() -> bool:
 		return false
 
 	wall_normal = hit["normal"]
+	if wall_normal.dot(-probe_direction) < 0.0:
+		wall_normal = -wall_normal
+	wall_surface_distance = start.distance_to(hit["position"])
 	is_wall_crawling = true
 	return true
 
@@ -233,7 +239,11 @@ func _wall_crawl_velocity() -> Vector3:
 		movement = movement.normalized()
 	if movement.length_squared() > 0.001:
 		visual_root.rotation.y = atan2(-wall_normal.x, -wall_normal.z)
-	return movement * wall_crawl_speed - wall_normal * wall_stick_speed
+	var clearance_error := wall_clearance - wall_surface_distance
+	var wall_correction := clampf(
+		clearance_error * wall_follow_gain, -wall_stick_speed, wall_stick_speed
+	)
+	return movement * wall_crawl_speed + wall_normal * wall_correction
 
 
 func _cycle_character() -> void:
@@ -572,9 +582,9 @@ func _attach_grapple_bracer(skeleton: Skeleton3D) -> void:
 	var cuff := MeshInstance3D.new()
 	cuff.name = "BracerCuff"
 	var cuff_mesh := CylinderMesh.new()
-	cuff_mesh.top_radius = 0.08
-	cuff_mesh.bottom_radius = 0.095
-	cuff_mesh.height = 0.24
+	cuff_mesh.top_radius = 0.055
+	cuff_mesh.bottom_radius = 0.065
+	cuff_mesh.height = 0.16
 	cuff_mesh.radial_segments = 8
 	cuff.mesh = cuff_mesh
 	var dark_metal := StandardMaterial3D.new()
@@ -587,18 +597,18 @@ func _attach_grapple_bracer(skeleton: Skeleton3D) -> void:
 	var glove_shell := MeshInstance3D.new()
 	glove_shell.name = "GrappleGloveShell"
 	var glove_mesh := BoxMesh.new()
-	glove_mesh.size = Vector3(0.2, 0.12, 0.32)
+	glove_mesh.size = Vector3(0.12, 0.07, 0.2)
 	glove_shell.mesh = glove_mesh
-	glove_shell.position = Vector3(0.0, 0.0, -0.1)
+	glove_shell.position = Vector3(0.0, 0.0, -0.06)
 	glove_shell.material_override = dark_metal
 	attachment.add_child(glove_shell)
 
 	var housing := MeshInstance3D.new()
 	housing.name = "BracerLauncherHousing"
 	var housing_mesh := BoxMesh.new()
-	housing_mesh.size = Vector3(0.18, 0.11, 0.22)
+	housing_mesh.size = Vector3(0.095, 0.055, 0.13)
 	housing.mesh = housing_mesh
-	housing.position = Vector3(0.0, 0.075, -0.095)
+	housing.position = Vector3(0.0, 0.045, -0.055)
 	var housing_material := StandardMaterial3D.new()
 	housing_material.albedo_color = Color(0.17, 0.22, 0.27)
 	housing_material.metallic = 0.6
@@ -609,22 +619,22 @@ func _attach_grapple_bracer(skeleton: Skeleton3D) -> void:
 	var muzzle := MeshInstance3D.new()
 	muzzle.name = "GrappleMuzzle"
 	var muzzle_mesh := CylinderMesh.new()
-	muzzle_mesh.top_radius = 0.035
-	muzzle_mesh.bottom_radius = 0.05
-	muzzle_mesh.height = 0.18
+	muzzle_mesh.top_radius = 0.022
+	muzzle_mesh.bottom_radius = 0.03
+	muzzle_mesh.height = 0.12
 	muzzle_mesh.radial_segments = 8
 	muzzle.mesh = muzzle_mesh
 	muzzle.rotation.x = PI * 0.5
-	muzzle.position = Vector3(0.0, 0.08, -0.22)
+	muzzle.position = Vector3(0.0, 0.05, -0.13)
 	muzzle.material_override = dark_metal
 	attachment.add_child(muzzle)
 
 	var indicator := MeshInstance3D.new()
 	indicator.name = "BracerIndicator"
 	var indicator_mesh := BoxMesh.new()
-	indicator_mesh.size = Vector3(0.06, 0.03, 0.055)
+	indicator_mesh.size = Vector3(0.03, 0.015, 0.03)
 	indicator.mesh = indicator_mesh
-	indicator.position = Vector3(0.0, 0.14, -0.095)
+	indicator.position = Vector3(0.0, 0.075, -0.055)
 	var indicator_material := StandardMaterial3D.new()
 	indicator_material.albedo_color = Color(0.1, 0.78, 0.9)
 	indicator_material.emission_enabled = true
