@@ -37,7 +37,9 @@ func _run() -> void:
 		_record("PASS", "Main scene and PlayerController instantiate.")
 		_check_player(player)
 		await _check_grapple(player)
+		await _check_grapple_occlusion(player)
 		await _check_biker_animation(player)
+		await _check_wall_crawl(player)
 
 	if city == null:
 		_record("FAIL", "Main scene has no City node.")
@@ -260,7 +262,19 @@ func _check_grapple(player: PlayerController) -> void:
 	if player.grapple.is_active:
 		_record("PASS", "Grapple raycast acquired a temporary test collider.")
 		var initial_rope_length := player.grapple.rope_rest_length
+		var measured_span := player.grapple.anchor_point.distance_to(
+			player.global_position + Vector3.UP * 0.9
+		)
+		if is_equal_approx(initial_rope_length, measured_span):
+			_record("PASS", "Grapple attaches at the current cable span without a fake snap-in.")
+		else:
+			_record("FAIL", "Grapple initial rope length does not match its actual span.")
+		player.velocity = Vector3.RIGHT * 5.0
 		player.grapple.apply_tether_physics(1.0 / 60.0)
+		if absf(player.velocity.x - 5.0) < 0.001:
+			_record("PASS", "Grapple tension preserves velocity tangent to the cable.")
+		else:
+			_record("FAIL", "Grapple tension incorrectly removed tangential momentum.")
 		if player.grapple.rope_rest_length < initial_rope_length:
 			_record("PASS", "Grapple winch automatically reels in the cable.")
 		else:
@@ -275,6 +289,38 @@ func _check_grapple(player: PlayerController) -> void:
 		_record("FAIL", "Grapple raycast did not acquire the temporary test collider.")
 	player.grapple.release(false)
 	target.queue_free()
+
+
+func _check_grapple_occlusion(player: PlayerController) -> void:
+	var wall := StaticBody3D.new()
+	wall.name = "SelfCheckGrappleBlocker"
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.0, 2.0, 0.2)
+	collision.shape = shape
+	wall.add_child(collision)
+	root.add_child(wall)
+	await physics_frame
+	var start := player.global_position + Vector3.UP * 0.9
+	wall.global_position = start + Vector3(0.0, 0.0, -0.9)
+	await physics_frame
+	start = player.global_position + Vector3.UP * 0.9
+
+	player.grapple.anchor_point = start + Vector3(0.0, 0.0, -5.0)
+	player.grapple.anchor_collider = null
+	player.grapple.rope_rest_length = 5.0
+	player.grapple._retarget_blocked_anchor()
+	if player.grapple.anchor_collider == wall:
+		_record("PASS", "Grapple flight retargets to a nearer blocking surface.")
+	else:
+		_record("FAIL", "Grapple flight ignores a blocking surface.")
+	if player.grapple.anchor_point.distance_to(start) < 1.1:
+		_record("PASS", "Grapple blocker target stays on the near side of the wall.")
+	else:
+		_record("FAIL", "Grapple blocker target remains beyond the wall.")
+	wall.queue_free()
+	player.grapple.anchor_collider = null
+	player.grapple.anchor_point = Vector3.ZERO
 
 
 func _check_biker_animation(player: PlayerController) -> void:
@@ -315,6 +361,37 @@ func _check_biker_animation(player: PlayerController) -> void:
 
 	player._load_character(0)
 	await process_frame
+
+
+func _check_wall_crawl(player: PlayerController) -> void:
+	var wall := StaticBody3D.new()
+	wall.name = "SelfCheckWall"
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 3.0, 0.2)
+	collision.shape = box
+	wall.add_child(collision)
+	root.add_child(wall)
+	wall.global_position = player.global_position + Vector3(0.0, 1.0, -0.55)
+	await physics_frame
+
+	if player._update_wall_crawl(true):
+		_record("PASS", "Wall-crawl probe detects a nearby vertical surface.")
+		var crawl_velocity := player._wall_crawl_velocity()
+		if crawl_velocity.dot(player.wall_normal) > 0.0:
+			_record("PASS", "Wall-follow controller corrects outward to preserve body clearance.")
+		else:
+			_record("FAIL", "Wall-follow controller pushes the hero into the wall.")
+		player._update_animation()
+		if player.current_animation_state == "wall_crawl":
+			_record("PASS", "Wall-crawl state selects its dedicated animation.")
+		else:
+			_record("FAIL", "Wall-crawl state did not select its animation.")
+	else:
+		_record("FAIL", "Wall-crawl probe missed the nearby test surface.")
+
+	player._update_wall_crawl(false)
+	wall.queue_free()
 
 
 func _has_clip(animation_names: Array, wanted: String) -> bool:
